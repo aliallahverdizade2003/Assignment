@@ -52,17 +52,9 @@ logic TestRandom::GenCdrClock(uint32_t tick, uint32_t half_period, int jitter) {
     const int center = half_period / 2;
     jitter = std::max(0, std::min(jitter, center - 1));
 
-    int sweep = 0;
-    if(jitter > 0) {
-      const int sweep_limit = (jitter + 1) / 2;
-      const int sweep_span = 2 * sweep_limit;
-      const uint32_t sweep_step = (tick / half_period) / kSweepInterval;
-      const int sweep_pos = sweep_step % (2 * sweep_span);
-      sweep = sweep_limit - std::abs(sweep_span - sweep_pos);
-    }
-
-    const int edge_offset = center + sweep + ClockJitter(jitter - std::abs(sweep));
-    next_cdr_edge = tick + edge_offset;
+    // Choose a fresh offset from [-jitter, +jitter] around the nominal edge.
+    const int edge_jitter = jitter > 0 ? ClockJitter(jitter) : 0;
+    next_cdr_edge = tick + center + edge_jitter;
   }
 
   if(tick == next_cdr_edge) {
