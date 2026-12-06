@@ -21,6 +21,9 @@ localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
 parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+`ifdef USE_CPP_RANDOM_CLOCK
+localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
+`endif
 
 reg bang_clk;
 
@@ -37,8 +40,12 @@ initial begin
   pll_lock = 0;
 end
 
-always begin
-    #(BANG_PERIOD/2) bang_clk <= ~bang_clk;
+initial begin
+`ifdef USE_CPP_RANDOM_CLOCK
+    // Keep the first DPI tick, and therefore RX launch times, on the legacy grid.
+    if (!CPP_CDR_ACTIVE) #(clk10x_PERIOD / 8.0 - BANG_PERIOD / 2.0);
+`endif
+    forever #(BANG_PERIOD/2) bang_clk <= ~bang_clk;
 end
 
 initial begin
@@ -50,9 +57,6 @@ wire tx;
 
 wire cdr_fstclk_source;
 
-`ifdef USE_CPP_RANDOM_CLOCK
-assign cdr_fstclk_source = clk10x;
-`else
 wire des_cdr_clk;
 
 cdr #(
@@ -63,6 +67,9 @@ cdr #(
   .data()
 );
 
+`ifdef USE_CPP_RANDOM_CLOCK
+assign cdr_fstclk_source = CPP_CDR_ACTIVE ? clk10x : des_cdr_clk;
+`else
 assign cdr_fstclk_source = des_cdr_clk;
 `endif
 
@@ -487,6 +494,9 @@ import "DPI-C" context function void shadow_model_fast_neg_rx_interface(input in
 import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_400M_interface(input int signals);
+`ifdef USE_CPP_RANDOM_CLOCK
+import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals, input int phase);
+`endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
@@ -540,6 +550,12 @@ always @(posedge quads_clk_source) begin
 end
 
 always @(negedge clk_400M_locked) begin
+`ifdef USE_CPP_RANDOM_CLOCK
+  if (CPP_CDR_ACTIVE) begin
+    shadow_model_400M_cpp_clock_interface(quads,
+      mixed_top_inst.phase_controller_ready ? int'(mixed_top_inst.phase_counter) : -1);
+  end else
+`endif
   shadow_model_400M_interface(quads);
   checker_400M_interface();
 end
