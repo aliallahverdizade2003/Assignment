@@ -90,10 +90,12 @@ TestCounter::TestCounter() {
 TestCounter::state_t TestCounter::Interface(const int* i_array, int** o_array) {
   ClockGen();
 #ifdef USE_CPP_RANDOM_CLOCK
-  // The existing one-word DPI input carries one byte per jitter setting.
-  const uint32_t jitter = static_cast<uint32_t>(i_array[0]);
-  const int cdr_jitter = jitter & 0xFF;
-  const int quads_jitter = (jitter >> 8) & 0xFF;
+  // The existing DPI word carries two clock jitter bytes and the RX delay.
+  const uint32_t timing = static_cast<uint32_t>(i_array[0]);
+  const int cdr_jitter = timing & 0xFF;
+  const int quads_jitter = (timing >> 8) & 0xFF;
+  const int rx_delay_ps = timing >> 16;
+  const bool rx_lookahead = rx_delay_ps > 0 && clk_cntr % fast_true_clk_div == fast_true_clk_div / 2;
   signals.clk10x = random_clock.GenCdrClock(clk_cntr, fast_clk_div, cdr_jitter);
 
   // The first bang tick is at 62.5 ps with CDR jitter, or 250 ps otherwise.
@@ -139,6 +141,16 @@ TestCounter::state_t TestCounter::Interface(const int* i_array, int** o_array) {
     }
   }
   DriveSignals();
+
+#ifdef USE_CPP_RANDOM_CLOCK
+  output_array[1] = 0;
+  if(rx_lookahead) {
+    // Peek at the upcoming bit while it is still possible to launch it early.
+    const int next_bit = (tx_data_out[0] >> tx_bit_cntr[0]) & 1;
+    const int offset = random_clock.GenRxOffset(rx_delay_ps);
+    output_array[1] = ((rx_delay_ps + offset) << 2) | (next_bit << 1) | 1;
+  }
+#endif
 
   if(clk_pos_cntr < kNumberOfCntrToPass) {
     return state_t::RUNNING;

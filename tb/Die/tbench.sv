@@ -22,11 +22,14 @@ localparam CLK_400M_PERIOD = 2.5ns;
 
 parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 parameter int QUADS_CLK_JITTER = 0; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int RX_INPUT_DELAY_PS = 0; // Maximum advance or delay of each RX bit in ps
 `ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
 localparam bit CPP_QUADS_ACTIVE = (QUADS_CLK_JITTER > 0);
+localparam bit CPP_RX_DELAY_ACTIVE = (RX_INPUT_DELAY_PS > 0);
 localparam int CDR_JITTER_TICKS = !CPP_CDR_ACTIVE ? 0 : (CDR_CLK_JITTER > 3 ? 3 : CDR_CLK_JITTER);
 localparam int QUADS_JITTER_TICKS = !CPP_QUADS_ACTIVE ? 0 : (QUADS_CLK_JITTER > 4 ? 4 : QUADS_CLK_JITTER);
+localparam real RX_LOOKAHEAD = 4.0 * BANG_PERIOD;
 `endif
 
 reg bang_clk;
@@ -59,6 +62,20 @@ end
 reg rx;
 wire tx;
 
+`ifdef USE_CPP_RANDOM_CLOCK
+reg rx_nominal;
+int rx_launch = 0;
+
+initial if (CPP_RX_DELAY_ACTIVE) rx = 1'b0;
+
+// Each request arrives half a bit before the nominal launch time.
+always @(posedge rx_launch[0]) begin
+    automatic int offset_ps = (rx_launch >> 2) - RX_INPUT_DELAY_PS;
+    automatic logic next_bit = rx_launch[1];
+    #(RX_LOOKAHEAD + offset_ps * 1ps) rx <= next_bit;
+end
+`endif
+
 wire cdr_fstclk_source;
 
 wire des_cdr_clk;
@@ -66,7 +83,12 @@ wire des_cdr_clk;
 cdr #(
   .FREQ_MHZ(clk10x_FREQ)
 ) cdr_inst_0 (
+`ifdef USE_CPP_RANDOM_CLOCK
+  // Keep the recovered clock independent of the RX input delay under test.
+  .stream_lane(CPP_RX_DELAY_ACTIVE ? rx_nominal : rx),
+`else
   .stream_lane(rx),
+`endif
   .clock(des_cdr_clk),
   .data()
 );
@@ -555,7 +577,9 @@ int dummy[1];
 
 initial begin
 `ifdef USE_CPP_RANDOM_CLOCK
-  dummy[0] = (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
+  if (RX_INPUT_DELAY_PS < 0 || RX_INPUT_DELAY_PS > 65535 || RX_INPUT_DELAY_PS * 1ps >= RX_LOOKAHEAD)
+    $fatal(1, "RX_INPUT_DELAY_PS must fit in 16 bits and be less than half an RX bit");
+  dummy[0] = (RX_INPUT_DELAY_PS << 16) | (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
 `else
   dummy[0] = CDR_CLK_JITTER;
 `endif
@@ -619,10 +643,14 @@ export "DPI-C" function sim_exit;
 function void drive(int array [6]);
   clk       <= (array[0]        & 32'h1);
   clk10x    <= ((array[0] >> 1) & 32'h1);
-  rx        <= ((array[0] >> 2) & 32'h1);
 `ifdef USE_CPP_RANDOM_CLOCK
   cpp_quads_clk <= ((array[0] >> 3) & 32'h1);
+  if (CPP_RX_DELAY_ACTIVE) begin
+    rx_nominal <= ((array[0] >> 2) & 32'h1);
+    rx_launch <= array[1];
+  end else
 `endif
+  rx        <= ((array[0] >> 2) & 32'h1);
 endfunction
 
 reg shadow_tx;

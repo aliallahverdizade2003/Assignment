@@ -29,6 +29,7 @@ void TestRandom::Interface(uint32_t sim_time, uint32_t& output_signals) {
 
 void TestRandom::SetSeed(uint32_t seed) {
   srand(seed);
+  rx_delay_rng.seed(seed);
   hold_reset = rand() % kMaxHoldReset + 100;
   uint32_t dc = rand() % 20;
   // skew[0] = rand() % 20 + dc; // [dc, dc+20]
@@ -52,6 +53,10 @@ logic TestRandom::GenCdrClock(uint32_t tick, uint32_t half_period, int jitter) {
 
 logic TestRandom::GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter) {
   return GenJitteredClock(quads_clk, next_quads_edge, tick, half_period, jitter);
+}
+
+int TestRandom::GenRxOffset(int max_delay_ps) {
+  return std::uniform_int_distribution<int>(-max_delay_ps, max_delay_ps)(rx_delay_rng);
 }
 
 logic TestRandom::GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,

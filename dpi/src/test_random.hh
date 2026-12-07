@@ -5,6 +5,7 @@
 #include <memory>
 #include <cstdlib>
 #include <iostream>
+#include <random>
 #include "scrambler.hh"
 
 typedef uint8_t logic;
@@ -19,6 +20,7 @@ class TestRandom {
     void SetSeed(uint32_t seed);
     logic GenCdrClock(uint32_t tick, uint32_t half_period, int jitter);
     logic GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter);
+    int GenRxOffset(int max_delay_ps);
     bool IsRunnedOnce();
 
   private:
@@ -92,6 +94,7 @@ class TestRandom {
     logic por_n{};
     logic quads_clk{};                      // clock
     uint32_t next_quads_edge{};
+    std::minstd_rand rx_delay_rng;
     logic quads_pll_lock{};                 // data
     logic rx_stream_lane[kNumberOfLines]{}; // data
     logic vsel{};                           // data
