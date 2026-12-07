@@ -38,35 +38,35 @@ void TestRandom::SetSeed(uint32_t seed) {
   clk_sweep_speed = 0;
 }
 
-int TestRandom::ClockJitter(int jitter, std::minstd_rand* rng) {
+int TestRandom::ClockJitter(int jitter, ClockSource source) {
   if(kExtremeCaseMode == ExtremeCase::SETUP) {
     return jitter;
   } else if(kExtremeCaseMode == ExtremeCase::HOLD) {
     return -jitter;
   }
-  if(rng != nullptr) {
-    return std::uniform_int_distribution<int>(-jitter, jitter)(*rng);
+  if(source == ClockSource::QUADS) {
+    return std::uniform_int_distribution<int>(-jitter, jitter)(quads_rng);
   }
   return (rand() % (2*jitter+1)) - jitter;
 }
 
 logic TestRandom::GenCdrClock(uint32_t tick, uint32_t half_period, int jitter) {
-  return GenJitteredClock(cdr_fstclk, next_cdr_edge, tick, half_period, jitter);
+  return GenJitteredClock(cdr_fstclk, next_cdr_edge, tick, half_period, jitter, ClockSource::CDR);
 }
 
 logic TestRandom::GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter) {
-  return GenJitteredClock(quads_clk, next_quads_edge, tick, half_period, jitter, &quads_rng);
+  return GenJitteredClock(quads_clk, next_quads_edge, tick, half_period, jitter, ClockSource::QUADS);
 }
 
 logic TestRandom::GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,
-                                   uint32_t half_period, int jitter, std::minstd_rand* rng) {
+                                   uint32_t half_period, int jitter, ClockSource source) {
   if((tick % half_period) == 0) {
     // Keep exactly one edge strictly inside each nominal half-period.
     const int center = half_period / 2;
     jitter = std::max(0, std::min(jitter, center - 1));
 
     // Choose a fresh offset from [-jitter, +jitter] around the nominal edge.
-    const int edge_jitter = jitter > 0 ? ClockJitter(jitter, rng) : 0;
+    const int edge_jitter = jitter > 0 ? ClockJitter(jitter, source) : 0;
     next_edge = tick + center + edge_jitter;
   }
 

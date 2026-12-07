@@ -23,9 +23,11 @@ class TestRandom {
     bool IsRunnedOnce();
 
   private:
-    int ClockJitter(int jitter, std::minstd_rand* rng = nullptr);
+    enum class ClockSource {CDR, QUADS};
+
+    int ClockJitter(int jitter, ClockSource source = ClockSource::CDR);
     logic GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,
-                           uint32_t half_period, int jitter, std::minstd_rand* rng = nullptr);
+                           uint32_t half_period, int jitter, ClockSource source);
     void GenNonIdealClock(logic& clk, int id, int jitter, double sweep_speed, uint32_t period);
     void GenClock();
     void GenReset();

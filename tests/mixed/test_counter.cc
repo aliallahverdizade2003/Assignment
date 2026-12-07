@@ -12,15 +12,20 @@ static const uint32_t kBangClockScale = 4;
 static int quads_clk_jitter{};
 static uint32_t quads_clk_half_period{};
 static uint32_t quads_clk_start_tick{};
-
-extern "C" void quads_clock_init(int jitter, int half_period, int start_tick) {
-  quads_clk_jitter = jitter;
-  quads_clk_half_period = half_period;
-  quads_clk_start_tick = start_tick;
-}
 #else
 static const uint32_t kBangClockScale = 1;
 #endif
+
+extern "C" int quads_clock_init(int jitter, int half_period, int start_tick) {
+#ifdef USE_CPP_RANDOM_CLOCK
+  quads_clk_jitter = jitter;
+  quads_clk_half_period = half_period;
+  quads_clk_start_tick = start_tick;
+  return 1;
+#else
+  return 0;
+#endif
+}
 
 #define QUAD_COUNT 8
 

@@ -506,7 +506,7 @@ end
 
 import "DPI-C" context function void trick_box_interface(input int array[]);
 import "DPI-C" function void trick_box_eos();
-import "DPI-C" function void trick_box_init();
+import "DPI-C" function void trick_box_init(input int seed);
 import "DPI-C" function void trick_box_400M_interface();
 import "DPI-C" function void params_init(input int array[]);
 import "DPI-C" context function void shadow_model_eos();
@@ -517,7 +517,7 @@ import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input in
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_400M_interface(input int signals);
 `ifdef USE_CPP_RANDOM_CLOCK
-import "DPI-C" function void quads_clock_init(input int jitter, input int half_period, input int start_tick);
+import "DPI-C" function int quads_clock_init(input int jitter, input int half_period, input int start_tick);
 import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals, input int phase);
 `endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
@@ -526,7 +526,7 @@ import "DPI-C" function void checker_400M_interface();
 import "DPI-C" function void checker_eos();
 
 initial begin
-  trick_box_init();
+  trick_box_init(0);
 end
 
 int params[13];
@@ -563,7 +563,10 @@ int dummy[1];
 initial begin
   dummy[0] = CDR_CLK_JITTER;
 `ifdef USE_CPP_RANDOM_CLOCK
-  quads_clock_init(QUADS_CLK_JITTER, CPP_QUADS_HALF_TICKS, CPP_QUADS_START_TICK);
+  if (CPP_QUADS_ACTIVE && (CPP_QUADS_HALF_TICKS < 2 || CPP_QUADS_START_TICK < 0))
+    $fatal(1, "Invalid bang clock timing for the C++ QUAD clock");
+  if (quads_clock_init(QUADS_CLK_JITTER, CPP_QUADS_HALF_TICKS, CPP_QUADS_START_TICK) == 0)
+    $fatal(1, "Compile the DPI C++ sources with -DUSE_CPP_RANDOM_CLOCK");
 `endif
 end
 
@@ -675,7 +678,8 @@ function void drive_debug3(int signal1);
 endfunction
 
 function void sim_exit(int code);
-    $error("%t Test Ended due to DV Error with code:%d!\n",$time, code);
+    if (code != 0)
+        $error("%t Test Ended due to DV Error with code:%d!\n",$time, code);
     exit_code = code;
     dv_terminate = 1'b1;
 endfunction
