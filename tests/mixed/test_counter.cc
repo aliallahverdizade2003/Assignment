@@ -9,6 +9,15 @@ static const uint32_t kNumberOfCntrToPass = 500000;
 
 #ifdef USE_CPP_RANDOM_CLOCK
 static const uint32_t kBangClockScale = 4;
+static int quads_clk_jitter{};
+static uint32_t quads_clk_half_period{};
+static uint32_t quads_clk_start_tick{};
+
+extern "C" void quads_clock_init(int jitter, int half_period, int start_tick) {
+  quads_clk_jitter = jitter;
+  quads_clk_half_period = half_period;
+  quads_clk_start_tick = start_tick;
+}
 #else
 static const uint32_t kBangClockScale = 1;
 #endif
@@ -90,6 +99,10 @@ TestCounter::state_t TestCounter::Interface(const int* i_array, int** o_array) {
   ClockGen();
 #ifdef USE_CPP_RANDOM_CLOCK
   signals.clk10x = random_clock.GenCdrClock(clk_cntr, fast_clk_div, i_array[0]);
+  if(quads_clk_jitter > 0 && clk_cntr >= quads_clk_start_tick) {
+    signals.quads_clk = random_clock.GenQuadsClock(clk_cntr - quads_clk_start_tick,
+                                                 quads_clk_half_period, quads_clk_jitter);
+  }
 #endif
   clk_cntr++;
   *o_array = output_array;
@@ -167,6 +180,7 @@ void TestCounter::DriveSignals() {
   output_array[0] |= signals.clk;
   output_array[0] |= (signals.clk10x << 1);
   output_array[0] |= (signals.rx     << 2);
+  output_array[0] |= (signals.quads_clk << 3);
 }
 
 void TestCounter::TxGenerate() {

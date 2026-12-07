@@ -21,8 +21,17 @@ localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
 parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int QUADS_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 `ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
+localparam bit CPP_QUADS_ACTIVE = (QUADS_CLK_JITTER > 0);
+localparam int CPP_QUADS_HALF_TICKS = int'(CLK_400M_PERIOD / (2.0 * BANG_PERIOD));
+localparam real FIRST_BANG_TICK = CPP_CDR_ACTIVE ? BANG_PERIOD / 2.0 : clk10x_PERIOD / 8.0;
+// Align the first nominal edge using whole DPI ticks plus a sub-tick delay.
+localparam real CPP_QUADS_START = CLK_400M_PERIOD / 2.0 - FIRST_BANG_TICK
+                                - (CPP_QUADS_HALF_TICKS / 2) * BANG_PERIOD;
+localparam int CPP_QUADS_START_TICK = $rtoi(CPP_QUADS_START / BANG_PERIOD);
+localparam real CPP_QUADS_DELAY = CPP_QUADS_START - CPP_QUADS_START_TICK * BANG_PERIOD;
 `endif
 
 reg bang_clk;
@@ -96,7 +105,20 @@ reg clk_400M;
 wire clk_400M_locked;
 reg quads_pll_lock = 0;
 
+`ifdef USE_CPP_RANDOM_CLOCK
+reg cpp_quads_clk_raw = 1'b0;
+wire cpp_quads_clk;
+if (CPP_QUADS_DELAY > 0) begin : gen_cpp_quads_delay
+    reg delayed_clk = 1'b0;
+    always @(cpp_quads_clk_raw) delayed_clk <= #(CPP_QUADS_DELAY) cpp_quads_clk_raw;
+    assign cpp_quads_clk = delayed_clk;
+end else begin : gen_cpp_quads_direct
+    assign cpp_quads_clk = cpp_quads_clk_raw;
+end
+wire quads_clk_source = CPP_QUADS_ACTIVE ? cpp_quads_clk : clk_400M;
+`else
 wire quads_clk_source = clk_400M;
+`endif
 
 initial begin
     #(10000) por_n <= 1'b1;
@@ -495,6 +517,7 @@ import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input in
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_400M_interface(input int signals);
 `ifdef USE_CPP_RANDOM_CLOCK
+import "DPI-C" function void quads_clock_init(input int jitter, input int half_period, input int start_tick);
 import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals, input int phase);
 `endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
@@ -539,6 +562,9 @@ int dummy[1];
 
 initial begin
   dummy[0] = CDR_CLK_JITTER;
+`ifdef USE_CPP_RANDOM_CLOCK
+  quads_clock_init(QUADS_CLK_JITTER, CPP_QUADS_HALF_TICKS, CPP_QUADS_START_TICK);
+`endif
 end
 
 always @(posedge bang_clk) begin
@@ -551,7 +577,7 @@ end
 
 always @(negedge clk_400M_locked) begin
 `ifdef USE_CPP_RANDOM_CLOCK
-  if (CPP_CDR_ACTIVE) begin
+  if (CPP_CDR_ACTIVE || CPP_QUADS_ACTIVE) begin
     shadow_model_400M_cpp_clock_interface(quads,
       mixed_top_inst.phase_controller_ready ? int'(mixed_top_inst.phase_counter) : -1);
   end else
@@ -600,6 +626,9 @@ function void drive(int array [6]);
   clk       <= (array[0]        & 32'h1);
   clk10x    <= ((array[0] >> 1) & 32'h1);
   rx        <= ((array[0] >> 2) & 32'h1);
+`ifdef USE_CPP_RANDOM_CLOCK
+  if (CPP_QUADS_ACTIVE) cpp_quads_clk_raw <= ((array[0] >> 3) & 32'h1);
+`endif
 endfunction
 
 reg shadow_tx;
