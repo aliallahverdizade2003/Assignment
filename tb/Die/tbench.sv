@@ -21,8 +21,12 @@ localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
 parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int QUADS_CLK_JITTER = 0; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 `ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
+localparam bit CPP_QUADS_ACTIVE = (QUADS_CLK_JITTER > 0);
+localparam int CDR_JITTER_TICKS = !CPP_CDR_ACTIVE ? 0 : (CDR_CLK_JITTER > 3 ? 3 : CDR_CLK_JITTER);
+localparam int QUADS_JITTER_TICKS = !CPP_QUADS_ACTIVE ? 0 : (QUADS_CLK_JITTER > 4 ? 4 : QUADS_CLK_JITTER);
 `endif
 
 reg bang_clk;
@@ -96,7 +100,19 @@ reg clk_400M;
 wire clk_400M_locked;
 reg quads_pll_lock = 0;
 
+`ifdef USE_CPP_RANDOM_CLOCK
+reg cpp_quads_clk = 1'b0;
+reg cpp_quads_clk_negedge = 1'b0;
+// With CDR jitter the nominal QUAD edge falls on the falling bang edge.
+always @(negedge bang_clk) begin
+    if (CPP_CDR_ACTIVE && CPP_QUADS_ACTIVE) cpp_quads_clk_negedge <= cpp_quads_clk;
+end
+wire quads_clk_source = CPP_QUADS_ACTIVE
+                        ? (CPP_CDR_ACTIVE ? cpp_quads_clk_negedge : cpp_quads_clk)
+                        : clk_400M;
+`else
 wire quads_clk_source = clk_400M;
+`endif
 
 initial begin
     #(10000) por_n <= 1'b1;
@@ -538,7 +554,11 @@ end
 int dummy[1];
 
 initial begin
+`ifdef USE_CPP_RANDOM_CLOCK
+  dummy[0] = (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
+`else
   dummy[0] = CDR_CLK_JITTER;
+`endif
 end
 
 always @(posedge bang_clk) begin
@@ -600,6 +620,9 @@ function void drive(int array [6]);
   clk       <= (array[0]        & 32'h1);
   clk10x    <= ((array[0] >> 1) & 32'h1);
   rx        <= ((array[0] >> 2) & 32'h1);
+`ifdef USE_CPP_RANDOM_CLOCK
+  cpp_quads_clk <= ((array[0] >> 3) & 32'h1);
+`endif
 endfunction
 
 reg shadow_tx;

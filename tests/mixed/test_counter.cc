@@ -9,6 +9,7 @@ static const uint32_t kNumberOfCntrToPass = 500000;
 
 #ifdef USE_CPP_RANDOM_CLOCK
 static const uint32_t kBangClockScale = 4;
+static const uint32_t kQuadsHalfPeriod = 10; // 1.25 ns at 125 ps per tick
 #else
 static const uint32_t kBangClockScale = 1;
 #endif
@@ -89,7 +90,18 @@ TestCounter::TestCounter() {
 TestCounter::state_t TestCounter::Interface(const int* i_array, int** o_array) {
   ClockGen();
 #ifdef USE_CPP_RANDOM_CLOCK
-  signals.clk10x = random_clock.GenCdrClock(clk_cntr, fast_clk_div, i_array[0]);
+  // The existing one-word DPI input carries one byte per jitter setting.
+  const uint32_t jitter = static_cast<uint32_t>(i_array[0]);
+  const int cdr_jitter = jitter & 0xFF;
+  const int quads_jitter = (jitter >> 8) & 0xFF;
+  signals.clk10x = random_clock.GenCdrClock(clk_cntr, fast_clk_div, cdr_jitter);
+
+  // The first bang tick is at 62.5 ps with CDR jitter, or 250 ps otherwise.
+  const uint32_t quads_start_tick = cdr_jitter > 0 ? 4 : 3;
+  if(quads_jitter > 0 && clk_cntr >= quads_start_tick) {
+    signals.quads_clk = random_clock.GenQuadsClock(clk_cntr - quads_start_tick,
+                                                 kQuadsHalfPeriod, quads_jitter);
+  }
 #endif
   clk_cntr++;
   *o_array = output_array;
@@ -167,6 +179,7 @@ void TestCounter::DriveSignals() {
   output_array[0] |= signals.clk;
   output_array[0] |= (signals.clk10x << 1);
   output_array[0] |= (signals.rx     << 2);
+  output_array[0] |= (signals.quads_clk << 3);
 }
 
 void TestCounter::TxGenerate() {
