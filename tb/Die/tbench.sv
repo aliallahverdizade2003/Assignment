@@ -571,7 +571,7 @@ end
 
 always @(negedge clk_400M_locked) begin
 `ifdef USE_CPP_RANDOM_CLOCK
-  if (CPP_CDR_ACTIVE) begin
+  if (CPP_CDR_ACTIVE || CPP_QUADS_ACTIVE) begin
     shadow_model_400M_cpp_clock_interface(quads,
       mixed_top_inst.phase_controller_ready ? int'(mixed_top_inst.phase_counter) : -1);
   end else
