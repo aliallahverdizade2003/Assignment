@@ -20,7 +20,6 @@ class TestCounter : public TestTemplate {
       int clk10x{};
       int true_clk10x{};
       int rx{};
-      int quads_clk{};
     };
 
   private:

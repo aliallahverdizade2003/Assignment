@@ -29,7 +29,6 @@ void TestRandom::Interface(uint32_t sim_time, uint32_t& output_signals) {
 
 void TestRandom::SetSeed(uint32_t seed) {
   srand(seed);
-  quads_rng.seed(seed);
   hold_reset = rand() % kMaxHoldReset + 100;
   uint32_t dc = rand() % 20;
   // skew[0] = rand() % 20 + dc; // [dc, dc+20]
@@ -38,42 +37,30 @@ void TestRandom::SetSeed(uint32_t seed) {
   clk_sweep_speed = 0;
 }
 
-int TestRandom::ClockJitter(int jitter, ClockSource source) {
+int TestRandom::ClockJitter(int jitter) {
   if(kExtremeCaseMode == ExtremeCase::SETUP) {
     return jitter;
   } else if(kExtremeCaseMode == ExtremeCase::HOLD) {
     return -jitter;
   }
-  if(source == ClockSource::QUADS) {
-    return std::uniform_int_distribution<int>(-jitter, jitter)(quads_rng);
-  }
   return (rand() % (2*jitter+1)) - jitter;
 }
 
 logic TestRandom::GenCdrClock(uint32_t tick, uint32_t half_period, int jitter) {
-  return GenJitteredClock(cdr_fstclk, next_cdr_edge, tick, half_period, jitter, ClockSource::CDR);
-}
-
-logic TestRandom::GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter) {
-  return GenJitteredClock(quads_clk, next_quads_edge, tick, half_period, jitter, ClockSource::QUADS);
-}
-
-logic TestRandom::GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,
-                                   uint32_t half_period, int jitter, ClockSource source) {
   if((tick % half_period) == 0) {
-    // Keep exactly one edge strictly inside each nominal half-period.
+    // Keep one sampling edge strictly inside each bit interval.
     const int center = half_period / 2;
     jitter = std::max(0, std::min(jitter, center - 1));
 
     // Choose a fresh offset from [-jitter, +jitter] around the nominal edge.
-    const int edge_jitter = jitter > 0 ? ClockJitter(jitter, source) : 0;
-    next_edge = tick + center + edge_jitter;
+    const int edge_jitter = jitter > 0 ? ClockJitter(jitter) : 0;
+    next_cdr_edge = tick + center + edge_jitter;
   }
 
-  if(tick == next_edge) {
-    clock ^= 1;
+  if(tick == next_cdr_edge) {
+    cdr_fstclk ^= 1;
   }
-  return clock;
+  return cdr_fstclk;
 }
 
 void TestRandom::GenNonIdealClock(logic& clk, int id, int jitter, double sweep_speed, uint32_t period) {
