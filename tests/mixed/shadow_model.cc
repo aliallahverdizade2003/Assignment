@@ -263,7 +263,7 @@ static uint32_t reverse_bits(uint32_t value, uint32_t nbits) {
     return result;
 }
 
-void senseQuads(const int signals) {
+void senseQuads(const int signals, const int spi_signals) {
   static bool first_time = true;
   static bool cs_is_activated[16][8];
 
@@ -333,7 +333,7 @@ void senseQuads(const int signals) {
         }
       } else {
         if (spi_ser_phase_counter[k] == Input_phase_corrected[k]) {
-          spiSerDataInputBit[k] = (signals & (0x1UL << (k * 4))) >> (k * 4);
+          spiSerDataInputBit[k] = (spi_signals & (0x1UL << (k * 4))) >> (k * 4);
         }
         if (spi_ser_phase_counter[k] == (2 * SPI_clkDiv[k] - 1)) {
           spi_ser_phase_counter[k] = -2 * SPI_clkDiv[k];
@@ -573,8 +573,8 @@ void check_quads(uint32_t quads) {
   }
 }
 
-static void shadow_model_400M(const int signals, const int output_sample) {
-    check_quads(output_sample);
+static void shadow_model_400M(const int signals, const int aligned_sample) {
+    check_quads(aligned_sample);
 
     if (++counter_edge_400M == 16UL) {
         counter_edge_400M = 0UL;
@@ -709,7 +709,8 @@ static void shadow_model_400M(const int signals, const int output_sample) {
     }
 
     if (__lock_p9) {
-      senseQuads(signals);
+      // SPI SDI must use the same timeline as the modeled CS and SCK.
+      senseQuads(signals, aligned_sample);
     }
 
 #if 0
@@ -739,8 +740,8 @@ extern "C" void shadow_model_400M_cpp_clock_interface(const int signals, const i
     static int previous_phase{-1};
     const int model_phase = static_cast<int>(counter_edge_400M_out_phase);
 
-    // If the DUT phase leads by one 400 MHz cycle, compare the sample for
-    // the model's phase. Keep input sampling on the current pins.
+    // If the DUT phase leads by one 400 MHz cycle, use the sample for the
+    // model's phase for output checks and SPI SDI. GPIO uses the current pins.
     const bool output_phase_leads = _lock_p7 && phase == ((model_phase + 1) % 16)
                                           && previous_phase == model_phase;
     shadow_model_400M(signals, output_phase_leads ? previous_signals : signals);
