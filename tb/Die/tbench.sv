@@ -616,7 +616,6 @@ end
 
 `ifdef USE_CPP_RANDOM_CLOCK
 reg tx_midpoint_clk = 1'b0;
-reg tx_shadow_started = 1'b0;
 int tx_sample_plan = 0;
 
 // Each request accompanies a DDR launch edge and carries the distance to the next.
@@ -627,25 +626,18 @@ always @(posedge tx_sample_plan[0]) begin
 end
 
 wire clkFastShadowTx = CPP_CDR_ACTIVE ? tx_midpoint_clk : ser_cdr_clk;
+wire tx_midpoint_enabled = CPP_CDR_ACTIVE;
 `else
 wire clkFastShadowTx = ser_cdr_clk;
+wire tx_midpoint_enabled = 1'b0;
 `endif
 
 always @(posedge clkFastShadowTx) begin
-  if (quads_pll_lock) begin
-`ifdef USE_CPP_RANDOM_CLOCK
-    tx_shadow_started <= 1'b1;
-`endif
-    shadow_model_fast_pos_tx_interface({tx});
-  end
+  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx_midpoint_enabled, tx});
 end
 
 always @(negedge clkFastShadowTx) begin
-  if (quads_pll_lock
-`ifdef USE_CPP_RANDOM_CLOCK
-      && (!CPP_CDR_ACTIVE || tx_shadow_started)
-`endif
-  ) shadow_model_fast_neg_tx_interface({tx});
+  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx_midpoint_enabled, tx});
 end
 
 always @(posedge clkFastShadowTx) begin

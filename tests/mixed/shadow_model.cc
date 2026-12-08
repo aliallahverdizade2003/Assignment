@@ -1,4 +1,5 @@
 #include <iostream>
+#include <deque>
 #include <svdpi.h>
 
 #include "log.hh"
@@ -75,6 +76,10 @@ uint32_t selectedData[4]{};
 uint32_t alignCount_array[4][21]{};
 uint32_t array_index{};
 uint32_t txDataBuffered{};
+static bool tx_midpoint_enabled{};
+static bool tx_frame_started{};
+static bool tx_word_available{};
+static std::deque<uint32_t> tx_expected_words;
 uint32_t txData[4]{};
 uint32_t dataOut[4]{};
 uint32_t dataOut_i[4]{};
@@ -185,6 +190,10 @@ void ComputeTxData() {
   first_dataOut_neg |= (((rev_first_permute_neg & 0x1fe00U) >> 9) << 11);
   first_dataOut_neg |= (1UL << 19);
   txData[0] = first_rateAdapterdataIn_r2;
+  // Idle words are zero. Queue every encoded word, including repeated data.
+  if(tx_midpoint_enabled && (txData[0] & (1U << 19))) {
+    tx_expected_words.push_back(txData[0]);
+  }
   first_rateAdapterdataIn_r2 = first_rateAdapterdataIn_r1;
   first_rateAdapterdataIn_r1 = first_rateAdapterdataIn;
   bool same_sign = ((first_newWordDisp >= 0) && (first_dispAcc >= 0)) || ((first_newWordDisp < 0) && (first_dispAcc < 0));
@@ -773,7 +782,49 @@ extern "C" void shadow_model_fast_neg_rx_interface(const int signals) {
   bit_pos++;
 }
 
+static void check_midpoint_tx_bit(const int signals) {
+  tx_midpoint_enabled = true;
+  const uint32_t bit = signals & 1U;
+  if(!tx_frame_started) {
+    // The first active word begins with a 1 after the idle zeros.
+    if(bit == 0) return;
+    tx_frame_started = true;
+  }
+
+  if(tx_bit_pos == 0) {
+    tx_word_available = !tx_expected_words.empty();
+    if(tx_word_available) {
+      txDataBuffered = tx_expected_words.front();
+      tx_expected_words.pop_front();
+    } else {
+      printf("Shadow Model Error: no expected LVDS word for the current TX frame!\n");
+      TestFailed;
+      _test_fail = 1;
+    }
+  }
+
+  if(tx_word_available) {
+    const uint32_t expected = (txDataBuffered >> (19 - tx_bit_pos)) & 1U;
+    check_tx(expected);
+    if(bit == expected) {
+      check_lvds_counter++;
+    } else {
+      printf("Shadow Model Error: lvds midpoint mismatch at bit %d! expected:%x received:%x!\n",
+             tx_bit_pos, expected, bit);
+      TestFailed;
+      _test_fail = 1;
+    }
+  }
+
+  if(++tx_bit_pos == 20) tx_bit_pos = 0;
+}
+
 extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
+  if(signals & 2) {
+    check_midpoint_tx_bit(signals);
+    return;
+  }
+
   static bool first_time = true;
   if (first_time) {
     first_time = false;
@@ -794,6 +845,11 @@ extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
 }
 
 extern "C" void shadow_model_fast_neg_tx_interface(const int signals) {
+  if(signals & 2) {
+    check_midpoint_tx_bit(signals);
+    return;
+  }
+
 #if 1
   check_tx((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos));
 #endif
