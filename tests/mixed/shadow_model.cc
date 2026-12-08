@@ -20,6 +20,8 @@ extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
 extern uint32_t OE[QUAD_COUNT];
 
+unsigned int _test_fail = 0UL;
+
 // tbench functions
 #if 1
 extern "C" int sim_exit(int code);
@@ -207,6 +209,15 @@ void ComputeTxData() {
 }
 
 extern "C" void shadow_model_eos() {
+  if(_test_fail == 1) {
+    sim_exit(1);
+  } else {
+    if (check_lvds_counter < 1000) {
+      printf("Shadow Model Error: lvds was not checked enough\n");
+      sim_exit(1);
+      TestFailed;
+    }
+  }
   printf("\nShadow Model LVDS Check Counter: %ld\n", check_lvds_counter);
   printf("Shadow Model Mode 0 Quads Check Counter: %ld\n", check_quads_counter[0]);
   printf("Shadow Model Mode 1 Quads Check Counter: %ld\n", check_quads_counter[1]);
@@ -522,7 +533,7 @@ void check_quads(uint32_t quads) {
         if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
           printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
           TestFailed;
-          sim_exit(1);
+          _test_fail = 1;
         } else {
           check_quads_counter[Mode[i/4]]++;
         }
@@ -544,7 +555,7 @@ void check_quads(uint32_t quads) {
         if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
           printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
           TestFailed;
-          sim_exit(2);
+          _test_fail = 1;
         } else {
           check_quads_counter[Mode[i/4]]++;
         }
@@ -776,7 +787,7 @@ extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
   } else  {
     printf("Shadow Model Error: lvds pos mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
     TestFailed;
-    sim_exit(3);
+    _test_fail = 1;
   }
 
   ++tx_bit_pos;
@@ -791,7 +802,7 @@ extern "C" void shadow_model_fast_neg_tx_interface(const int signals) {
   } else  {
     printf("Shadow Model Error: lvds neg mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
     TestFailed;
-    sim_exit(4);
+    _test_fail = 1;
   }
 
   if (++tx_bit_pos == 20) {

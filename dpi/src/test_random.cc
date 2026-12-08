@@ -48,7 +48,21 @@ int TestRandom::ClockJitter(int jitter) {
 }
 
 logic TestRandom::GenCdrClock(uint32_t tick, uint32_t half_period, int jitter) {
-  return GenJitteredClock(cdr_fstclk, next_cdr_edge, tick, half_period, jitter);
+  tx_sample_plan = 0;
+  if(tick == 0) {
+    next_cdr_edge = ClockEdgeOffset(half_period, jitter);
+  }
+
+  if(tick == next_cdr_edge) {
+    cdr_fstclk ^= 1;
+    // Choose the next DDR launch edge now so this bit can be sampled at its midpoint.
+    const uint32_t next_half_period = tick - tick % half_period + half_period;
+    next_cdr_edge = next_half_period + ClockEdgeOffset(half_period, jitter);
+
+    // Edge spacing in bang ticks, sampled with a delay of half that spacing.
+    tx_sample_plan = ((next_cdr_edge - tick) << 2) | (cdr_fstclk << 1) | 1;
+  }
+  return cdr_fstclk;
 }
 
 logic TestRandom::GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter) {
@@ -59,16 +73,17 @@ int TestRandom::GenRxOffset(int max_delay_ps) {
   return std::uniform_int_distribution<int>(-max_delay_ps, max_delay_ps)(rx_delay_rng);
 }
 
+int TestRandom::ClockEdgeOffset(uint32_t half_period, int jitter) {
+  // Keep one edge strictly inside each half-period.
+  const int center = half_period / 2;
+  jitter = std::max(0, std::min(jitter, center - 1));
+  return center + (jitter > 0 ? ClockJitter(jitter) : 0);
+}
+
 logic TestRandom::GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,
                                   uint32_t half_period, int jitter) {
   if((tick % half_period) == 0) {
-    // Keep one edge strictly inside each half-period.
-    const int center = half_period / 2;
-    jitter = std::max(0, std::min(jitter, center - 1));
-
-    // Choose a fresh offset from [-jitter, +jitter] around the nominal edge.
-    const int edge_jitter = jitter > 0 ? ClockJitter(jitter) : 0;
-    next_edge = tick + center + edge_jitter;
+    next_edge = tick + ClockEdgeOffset(half_period, jitter);
   }
 
   if(tick == next_edge) {

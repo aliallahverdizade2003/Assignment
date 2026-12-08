@@ -97,6 +97,7 @@ TestCounter::state_t TestCounter::Interface(const int* i_array, int** o_array) {
   const int rx_delay_ps = timing >> 16;
   const bool rx_lookahead = rx_delay_ps > 0 && clk_cntr % fast_true_clk_div == fast_true_clk_div / 2;
   signals.clk10x = random_clock.GenCdrClock(clk_cntr, fast_clk_div, cdr_jitter);
+  output_array[2] = random_clock.TxSamplePlan();
 
   // The first bang tick is at 62.5 ps with CDR jitter, or 250 ps otherwise.
   const uint32_t quads_start_tick = cdr_jitter > 0 ? 4 : 3;

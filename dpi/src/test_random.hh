@@ -19,12 +19,14 @@ class TestRandom {
     void Interface(uint32_t sim_time, uint32_t& output_signals);
     void SetSeed(uint32_t seed);
     logic GenCdrClock(uint32_t tick, uint32_t half_period, int jitter);
+    int TxSamplePlan() const { return tx_sample_plan; }
     logic GenQuadsClock(uint32_t tick, uint32_t half_period, int jitter);
     int GenRxOffset(int max_delay_ps);
     bool IsRunnedOnce();
 
   private:
     int ClockJitter(int jitter);
+    int ClockEdgeOffset(uint32_t half_period, int jitter);
     logic GenJitteredClock(logic& clock, uint32_t& next_edge, uint32_t tick,
                            uint32_t half_period, int jitter);
     void GenNonIdealClock(logic& clk, int id, int jitter, double sweep_speed, uint32_t period);
@@ -101,6 +103,7 @@ class TestRandom {
     logic quads[32]{};                      // data
     logic cdr_fstclk{};                     // clock
     uint32_t next_cdr_edge{};
+    int tx_sample_plan{};
     logic cdr_lock{1};                      // data
 
     int output_array[2];

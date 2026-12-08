@@ -20,9 +20,9 @@ reg timeout_terminate = 1'b0;
 localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
-parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
-parameter int QUADS_CLK_JITTER = 0; // 125 ps steps in USE_CPP_RANDOM_CLOCK
-parameter int RX_INPUT_DELAY_PS = 0; // Maximum advance or delay of each RX bit in ps
+parameter int CDR_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int QUADS_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int RX_INPUT_DELAY_PS = 50; // Maximum advance or delay of each RX bit in ps
 `ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
 localparam bit CPP_QUADS_ACTIVE = (QUADS_CLK_JITTER > 0);
@@ -573,20 +573,20 @@ initial begin
     params_init(params);
 end
 
-int dummy[1];
+int jitter_var[1];
 
 initial begin
 `ifdef USE_CPP_RANDOM_CLOCK
   if (RX_INPUT_DELAY_PS < 0 || RX_INPUT_DELAY_PS > 65535 || RX_INPUT_DELAY_PS * 1ps >= RX_LOOKAHEAD)
     $fatal(1, "RX_INPUT_DELAY_PS must fit in 16 bits and be less than half an RX bit");
-  dummy[0] = (RX_INPUT_DELAY_PS << 16) | (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
+  jitter_var[0] = (RX_INPUT_DELAY_PS << 16) | (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
 `else
-  dummy[0] = CDR_CLK_JITTER;
+  jitter_var[0] = CDR_CLK_JITTER;
 `endif
 end
 
 always @(posedge bang_clk) begin
-  trick_box_interface(dummy);
+  trick_box_interface(jitter_var);
 end
 
 always @(posedge quads_clk_source) begin
@@ -614,21 +614,45 @@ always @(negedge clkFastShadowRx) begin
   if (reset_n) shadow_model_fast_neg_rx_interface({rx});
 end
 
+`ifdef USE_CPP_RANDOM_CLOCK
+reg tx_midpoint_clk = 1'b0;
+reg tx_shadow_started = 1'b0;
+int tx_sample_plan = 0;
+
+// Each request accompanies a DDR launch edge and carries the distance to the next.
+always @(posedge tx_sample_plan[0]) begin
+    automatic int edge_spacing = tx_sample_plan >> 2;
+    automatic logic next_level = tx_sample_plan[1];
+    #(edge_spacing * BANG_PERIOD / 2.0) tx_midpoint_clk <= next_level;
+end
+
+wire clkFastShadowTx = CPP_CDR_ACTIVE ? tx_midpoint_clk : ser_cdr_clk;
+`else
 wire clkFastShadowTx = ser_cdr_clk;
+`endif
 
 always @(posedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx});
+  if (quads_pll_lock) begin
+`ifdef USE_CPP_RANDOM_CLOCK
+    tx_shadow_started <= 1'b1;
+`endif
+    shadow_model_fast_pos_tx_interface({tx});
+  end
 end
 
 always @(negedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx});
+  if (quads_pll_lock
+`ifdef USE_CPP_RANDOM_CLOCK
+      && (!CPP_CDR_ACTIVE || tx_shadow_started)
+`endif
+  ) shadow_model_fast_neg_tx_interface({tx});
 end
 
-always @(posedge ser_cdr_clk) begin
+always @(posedge clkFastShadowTx) begin
   checker_pos_interface({tx});
 end
 
-always @(negedge ser_cdr_clk) begin
+always @(negedge clkFastShadowTx) begin
   checker_neg_interface({tx});
 end
 
@@ -645,6 +669,7 @@ function void drive(int array [6]);
   clk10x    <= ((array[0] >> 1) & 32'h1);
 `ifdef USE_CPP_RANDOM_CLOCK
   cpp_quads_clk <= ((array[0] >> 3) & 32'h1);
+  if (CPP_CDR_ACTIVE) tx_sample_plan <= array[2];
   if (CPP_RX_DELAY_ACTIVE) begin
     rx_nominal <= ((array[0] >> 2) & 32'h1);
     rx_launch <= array[1];
