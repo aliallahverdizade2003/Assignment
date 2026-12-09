@@ -13,7 +13,6 @@ extern uint32_t Output_phase[QUAD_COUNT];
 extern uint32_t Input_phase[QUAD_COUNT];
 extern uint32_t SPI_clkDiv[QUAD_COUNT];
 extern uint32_t Cs_Active_Level[QUAD_COUNT];
-extern uint32_t Reserved[QUAD_COUNT];
 extern uint32_t Byte_num[QUAD_COUNT];
 extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
@@ -24,7 +23,7 @@ bool g_locked{false};
 unsigned int _test_fail_checker = 0UL;
 
 // tbench functions
-extern "C" int sim_exit(int code);
+extern "C" void sim_exit(int code);
 
 int32_t bit_pos_tx{};
 uint32_t rec_data_tx[4]{};

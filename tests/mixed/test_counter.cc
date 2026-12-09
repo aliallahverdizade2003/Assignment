@@ -22,7 +22,6 @@ uint32_t Output_phase[QUAD_COUNT];
 uint32_t Input_phase[QUAD_COUNT];
 uint32_t SPI_clkDiv[QUAD_COUNT];
 uint32_t Cs_Active_Level[QUAD_COUNT];
-uint32_t Reserved[QUAD_COUNT];
 uint32_t Byte_num[QUAD_COUNT];
 uint32_t SPI_clkInv[QUAD_COUNT];
 uint32_t Mode[QUAD_COUNT];
@@ -30,7 +29,7 @@ uint32_t OE[QUAD_COUNT];
 
 uint32_t Clock_driving_strength;
 uint32_t Debug_select;
-uint32_t Reserved3;
+uint32_t Reserved;
 
 extern "C" void params_init(const svOpenArrayHandle ptr) {
     const int* input_array = static_cast<const int*>(svGetArrayPtr(ptr));
@@ -38,8 +37,7 @@ extern "C" void params_init(const svOpenArrayHandle ptr) {
         OE[k] = input_array[k] & 0x1UL;
         Mode[k] = (input_array[k] & 0x6UL) >> 1;
         SPI_clkInv[k] = (input_array[k] & 0x8UL) >> 3;
-        Byte_num[k] = (input_array[k] & 0x3f0UL) >> 4;
-        Reserved[k] = (input_array[k] & 0x400UL) >> 10;
+        Byte_num[k] = (input_array[k] & 0x7f0UL) >> 4;
         Cs_Active_Level[k] = (input_array[k] & 0x800UL) >> 11;
         SPI_clkDiv[k] = (input_array[k] & 0xff000UL) >> 12;
         Input_phase[k] = (input_array[k] & 0x3ff00000UL) >> 20;
@@ -59,7 +57,7 @@ extern "C" void params_init(const svOpenArrayHandle ptr) {
     }
     Clock_driving_strength = input_array[12] & 1;
     Debug_select = (input_array[12] >> 1) & 0x3;
-    Reserved3 = (input_array[12] >> 3) & 0x1F;
+    Reserved = (input_array[12] >> 3) & 0x1F;
 
     for (int k = 0; k < QUAD_COUNT; k++) {
       printf("Mode[%d] = %d\n", k, Mode[k]);
@@ -75,7 +73,7 @@ extern "C" void params_init(const svOpenArrayHandle ptr) {
     }
     printf("Clock_driving_strength = %d\n",Clock_driving_strength);
     printf("Debug_select = %d\n",Debug_select);
-    printf("Reserved3 = %d\n\n", Reserved3);
+    printf("Reserved = %d\n\n", Reserved);
 }
 
 TestCounter::TestCounter() {

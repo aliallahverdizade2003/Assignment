@@ -15,7 +15,6 @@ extern uint32_t Output_phase[QUAD_COUNT];
 extern uint32_t Input_phase[QUAD_COUNT];
 extern uint32_t SPI_clkDiv[QUAD_COUNT];
 extern uint32_t Cs_Active_Level[QUAD_COUNT];
-extern uint32_t Reserved[QUAD_COUNT];
 extern uint32_t Byte_num[QUAD_COUNT];
 extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
@@ -25,17 +24,16 @@ unsigned int _test_fail = 0UL;
 
 // tbench functions
 #if 1
-extern "C" int sim_exit(int code);
+extern "C" void sim_exit(int code);
 #else
-static int sim_exit(int code) {
-  return 0;
+static void sim_exit(int code) {
 }
 #endif
-extern "C" int check_tx(int tx);
-extern "C" int drive_debug1(int sig1, int sig2, int sig3, int sig4);
-extern "C" int drive_debug2(int sig1, int sig2, int sig3, int sig4);
-extern "C" int drive_debug3(int sig1);
-extern "C" int drive_quads_debug(int quads_o, int quads_oen);
+extern "C" void check_tx(int tx);
+extern "C" void drive_debug1(int sig1, int sig2, int sig3, int sig4);
+extern "C" void drive_debug2(int sig1, int sig2, int sig3, int sig4);
+extern "C" void drive_debug3(int sig1);
+extern "C" void drive_quads_debug(int quads_o, int quads_oen);
 
 unsigned int _debug1 = 0UL;
 unsigned int _debug2 = 0UL;
@@ -384,11 +382,7 @@ void driveQuads() {
             quadsDataOutEn |= (0xcUL << (k * 4));
             if ((counter_edge_400M_out_phase % 8) == Output_phase[k]) {
                 _quadsDataOut &= ~(0xcUL << (k * 4));
-#ifdef POST_LAYOUT
-                _quadsDataOut |= (((quadsDataOut_p7 & (0x3UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
-#else
                 _quadsDataOut |= (((quadsDataOut_p6 & (0x3UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
-#endif
             }
         } else if (Mode[k] == 2) {
             quadsDataOutEn &= ~(0xfUL << (k * 4));
@@ -396,18 +390,10 @@ void driveQuads() {
             if ((counter_edge_400M_out_phase % 4) == Output_phase[k]) {
                 if ((counter_edge_400M_out_phase % 8) < 4) {
                     _quadsDataOut &= ~(0x4UL << (k * 4));
-#ifdef POST_LAYOUT
-                    _quadsDataOut |= (((quadsDataOut_p7 & (0x2UL << (k * 2))) >> (k * 2 + 1)) << (k * 4 + 2));
-#else
                     _quadsDataOut |= (((quadsDataOut_p6 & (0x2UL << (k * 2))) >> (k * 2 + 1)) << (k * 4 + 2));
-#endif
                 } else {
                     _quadsDataOut &= ~(0x4UL << (k * 4));
-#ifdef POST_LAYOUT
-                    _quadsDataOut |= (((quadsDataOut_p7 & (0x1UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
-#else
                     _quadsDataOut |= (((quadsDataOut_p6 & (0x1UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
-#endif
                 }
             }
         } else {
@@ -488,17 +474,9 @@ void driveQuads() {
             }
             spiDesRawDataBit_p1[k] = spiDesRawDataBit[k];
             if ((counter_edge_400M_out_phase % 8) == 0) {
-#ifdef POST_LAYOUT
-              spiDesRawDataBit[k] = ((quadsDataOut_p7 & (0x1UL << (2 * k + 1))) >> (2 * k + 1));
-#else
               spiDesRawDataBit[k] = ((quadsDataOut_p6 & (0x1UL << (2 * k + 1))) >> (2 * k + 1));
-#endif
             } else if ((counter_edge_400M_out_phase % 8) == 4) {
-#ifdef POST_LAYOUT
-              spiDesRawDataBit[k] = ((quadsDataOut_p7 & (0x1UL << (2 * k))) >> (2 * k));
-#else
               spiDesRawDataBit[k] = ((quadsDataOut_p6 & (0x1UL << (2 * k))) >> (2 * k));
-#endif
             }
         }
     }
@@ -573,8 +551,8 @@ void check_quads(uint32_t quads) {
   }
 }
 
-static void shadow_model_400M(const int signals, const int aligned_sample) {
-    check_quads(aligned_sample);
+static void shadow_model_400M(const int signals, const int aligned_sample, const int output_sample) {
+    check_quads(output_sample);
 
     if (++counter_edge_400M == 16UL) {
         counter_edge_400M = 0UL;
@@ -585,7 +563,11 @@ static void shadow_model_400M(const int signals, const int aligned_sample) {
     __lock_p7 = _lock_p7;
     __lock_p3 = _lock_p3;
 #ifdef POST_LAYOUT
+#if defined(SDF_MAX) || defined(SDF_max)
+    if (counter_edge_400M % 4 == 2UL) {
+#else
     if (counter_edge_400M % 4 == 3UL) {
+#endif
 #else
     if (counter_edge_400M % 4 == 0UL) {
 #endif
@@ -663,21 +645,13 @@ static void shadow_model_400M(const int signals, const int aligned_sample) {
         static uint32_t temp = 0U;
         if (_times) {
           _times = false;
-#ifdef POST_LAYOUT
-          temp = quadsDataOut_p6;
-#else
           temp = quadsDataOut_p5;
-#endif
         } else {
           _times = true;
           quadsDataOut_16x = 0U;
           for (int i = 0; i < 8; i++) {
             quadsDataOut_16x |= (((temp & (0x3U << (2 * i))) >> (2 * i)) << (4 * i + 2));
-#ifdef POST_LAYOUT
-            quadsDataOut_16x |= (((quadsDataOut_p6 & (0x3U << (2 * i))) >> (2 * i)) << (4 * i));
-#else
             quadsDataOut_16x |= (((quadsDataOut_p5 & (0x3U << (2 * i))) >> (2 * i)) << (4 * i));
-#endif
           }
         }
         quadsDataOut_p7 = quadsDataOut_p6;
@@ -731,11 +705,12 @@ static void shadow_model_400M(const int signals, const int aligned_sample) {
     }
 }
 
-extern "C" void shadow_model_400M_interface(const int signals) {
-    shadow_model_400M(signals, signals);
+extern "C" void shadow_model_400M_interface(const int signals_o, const int signals_i) {
+    shadow_model_400M(signals_i, signals_i, signals_o);
 }
 
-extern "C" void shadow_model_400M_cpp_clock_interface(const int signals, const int phase) {
+extern "C" void shadow_model_400M_cpp_clock_interface(const int signals_o, const int signals_i, const int phase) {
+    static int previous_signals_o{};
     static int previous_signals{};
     static int previous_phase{-1};
     const int model_phase = static_cast<int>(counter_edge_400M_out_phase);
@@ -744,9 +719,11 @@ extern "C" void shadow_model_400M_cpp_clock_interface(const int signals, const i
     // model's phase for output checks and SPI SDI. GPIO uses the current pins.
     const bool output_phase_leads = _lock_p7 && phase == ((model_phase + 1) % 16)
                                           && previous_phase == model_phase;
-    shadow_model_400M(signals, output_phase_leads ? previous_signals : signals);
+    shadow_model_400M(signals_i, output_phase_leads ? previous_signals : signals_i,
+                     output_phase_leads ? previous_signals_o : signals_o);
 
-    previous_signals = signals;
+    previous_signals_o = signals_o;
+    previous_signals = signals_i;
     previous_phase = phase;
 }
 

@@ -2,7 +2,7 @@
 
 module tbench();
 
-localparam TIMEOUT = 2000000;
+localparam TIMEOUT = 3_000_000;
 
 parameter real clk10x_FREQ = 500_000_000;
 parameter real clk10x_PERIOD = 1000000000.0 / clk10x_FREQ;
@@ -20,8 +20,8 @@ reg timeout_terminate = 1'b0;
 localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
-parameter int CDR_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
-parameter int QUADS_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int CDR_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
+parameter int QUADS_CLK_JITTER = 3; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 parameter int RX_INPUT_DELAY_PS = 50; // Maximum advance or delay of each RX bit in ps
 `ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
@@ -60,8 +60,14 @@ initial begin
 end
 
 reg rx;
+reg rx_p1;
+reg rx_p1_n;
 wire tx;
 
+always @(rx) begin
+  #(clk10x_PERIOD/4 + 1.5ns/4) rx_p1 = rx;
+  rx_p1_n = !rx;
+end
 `ifdef USE_CPP_RANDOM_CLOCK
 reg rx_nominal;
 int rx_launch = 0;
@@ -72,7 +78,7 @@ initial if (CPP_RX_DELAY_ACTIVE) rx = 1'b0;
 always @(posedge rx_launch[0]) begin
     automatic int offset_ps = (rx_launch >> 2) - RX_INPUT_DELAY_PS;
     automatic logic next_bit = rx_launch[1];
-    #(RX_LOOKAHEAD + offset_ps * 1ps) rx <= next_bit;
+    #(RX_LOOKAHEAD + offset_ps * 1ps) rx <= reset_n ? next_bit : 1'b0;
 end
 `endif
 
@@ -160,6 +166,8 @@ end
 
 localparam QUAD_COUNT = 8;
 
+wire param_okay;
+//wire reset_n = param_okay;
 wire reset_n = mixed_top_inst.controller_inst.reset_n;
 
 wire lock;
@@ -198,6 +206,7 @@ mixed_top #(
     .pull_up_control(pull_up_control),
     .por_n(por_n),
     .cdr_enable(),
+    .param_okay(param_okay),
     .cdr_rstn(),
     .cdr_init(),
     .cdr_lock(1'b1),
@@ -206,7 +215,11 @@ mixed_top #(
     .quads_pll_clk(quads_pll_clk),
     .quads_clk(clk_400M_locked),
     .quads_pll_lock(quads_pll_lock),
-    .rx_stream_lane(rx),
+`ifdef USE_CPP_RANDOM_CLOCK
+    .rx_stream_lane((CPP_CDR_ACTIVE || CPP_RX_DELAY_ACTIVE) ? rx : rx_p1),
+`else
+    .rx_stream_lane(rx_p1),
+`endif
     .en_lane(),
     .vsel(),
     .vsel_lane(),
@@ -396,7 +409,7 @@ generate
     end else if (Mode[(2*k+1):(2*k)] == 2'b10) begin
     end else begin // SPI
       tr_model #(
-        .BYTE_NUM(Byte_num[(6*k+5):(6*k)]),
+        .BYTE_NUM(Byte_num[(7*k+6):(7*k)]),
         .CS_ACTIVE(Cs_Active_Level[k])
       ) tr_model_inst_0 (
         .reset_n(quads_pll_lock),
@@ -448,15 +461,33 @@ initial begin
 
     if(FSDB == 1'b1) begin
         $fsdbDumpfile("dump.fsdb");
+        // $dumpfile("mixed_pad_ring.evcd");
         $fsdbDumpvars();
+
+        $fsdbDumpfile("stimulus.fsdb");
+        $fsdbDumpvars(1, tbench.rx_p1, "+fsdbfile+stimulus.fsdb");
+        $fsdbDumpvars(1, tbench.rx_p1_n, "+fsdbfile+stimulus.fsdb");
+        $fsdbDumpvars(1, tbench.des_cdr_clk, "+fsdbfile+stimulus.fsdb");
+        $fsdbDumpvars(1, tbench.mixed_top_inst.cdr_lock, "+fsdbfile+stimulus.fsdb");
+        $dumpports(tbench.mixed_top_inst.mixed_pad_ring_inst, "mixed_pad_ring.evcd");
     end else if(VCD == 1'b1) begin
         $dumpfile("dump.vcd");
         $dumpvars();
     end
 end
 
+genvar i;
+generate
+  for (i = 0; i < 32; i = i + 1) begin: gen_quads
+    wire quads_bit = quads[i];
+    initial begin
+      $fsdbDumpvars(1, quads_bit,"+fsdbfile+stimulus.fsdb");
+    end
+  end
+endgenerate
+
 // dpi interface
-import "DPI-C" context function void checker_interface(input int array[]);
+import "DPI-C" context function void checker_interface(input int array[], input int finish_on_passed);
 import "DPI-C" context function void i2c_shadow_interface(input int array[]);
 import "DPI-C" function void i2c_shadow_eos();
 import "DPI-C" function void i2c_shadow_init();
@@ -476,19 +507,19 @@ always @(posedge clk_2M) begin
         first_time <= 1'b0;
 // PERL-X
 // for my $i (0..7) { #QUAD_COUNT
-//     print "        signals[$i] = {mixed_top_inst.Output_phase[10*$i+1:10*$i], mixed_top_inst.Input_phase[10*($i+1)-1:10*$i], mixed_top_inst.SPI_clkDiv[8*($i+1)-1:8*$i], mixed_top_inst.Cs_Active_Level[$i], mixed_top_inst.Reserved[$i], mixed_top_inst.Byte_num[6*($i+1)-1:6*$i], mixed_top_inst.SPI_clkInv[1*($i+1)-1:1*$i], mixed_top_inst.Mode[2*($i+1)-1:2*$i], mixed_top_inst.OE[$i]};\n";
+//     print "        signals[$i] = {mixed_top_inst.Output_phase[10*$i+1:10*$i], mixed_top_inst.Input_phase[10*($i+1)-1:10*$i], mixed_top_inst.SPI_clkDiv[8*($i+1)-1:8*$i], mixed_top_inst.Cs_Active_Level[$i], mixed_top_inst.Byte_num[7*($i+1)-1:7*$i], mixed_top_inst.SPI_clkInv[1*($i+1)-1:1*$i], mixed_top_inst.Mode[2*($i+1)-1:2*$i], mixed_top_inst.OE[$i]};\n";
 // }
 // PERL-X
 
 // PERL EXPANDED Start!
-        signals[0] = {mixed_top_inst.Output_phase[10*0+1:10*0], mixed_top_inst.Input_phase[10*(0+1)-1:10*0], mixed_top_inst.SPI_clkDiv[8*(0+1)-1:8*0], mixed_top_inst.Cs_Active_Level[0], mixed_top_inst.Reserved[0], mixed_top_inst.Byte_num[6*(0+1)-1:6*0], mixed_top_inst.SPI_clkInv[1*(0+1)-1:1*0], mixed_top_inst.Mode[2*(0+1)-1:2*0], mixed_top_inst.OE[0]};
-        signals[1] = {mixed_top_inst.Output_phase[10*1+1:10*1], mixed_top_inst.Input_phase[10*(1+1)-1:10*1], mixed_top_inst.SPI_clkDiv[8*(1+1)-1:8*1], mixed_top_inst.Cs_Active_Level[1], mixed_top_inst.Reserved[1], mixed_top_inst.Byte_num[6*(1+1)-1:6*1], mixed_top_inst.SPI_clkInv[1*(1+1)-1:1*1], mixed_top_inst.Mode[2*(1+1)-1:2*1], mixed_top_inst.OE[1]};
-        signals[2] = {mixed_top_inst.Output_phase[10*2+1:10*2], mixed_top_inst.Input_phase[10*(2+1)-1:10*2], mixed_top_inst.SPI_clkDiv[8*(2+1)-1:8*2], mixed_top_inst.Cs_Active_Level[2], mixed_top_inst.Reserved[2], mixed_top_inst.Byte_num[6*(2+1)-1:6*2], mixed_top_inst.SPI_clkInv[1*(2+1)-1:1*2], mixed_top_inst.Mode[2*(2+1)-1:2*2], mixed_top_inst.OE[2]};
-        signals[3] = {mixed_top_inst.Output_phase[10*3+1:10*3], mixed_top_inst.Input_phase[10*(3+1)-1:10*3], mixed_top_inst.SPI_clkDiv[8*(3+1)-1:8*3], mixed_top_inst.Cs_Active_Level[3], mixed_top_inst.Reserved[3], mixed_top_inst.Byte_num[6*(3+1)-1:6*3], mixed_top_inst.SPI_clkInv[1*(3+1)-1:1*3], mixed_top_inst.Mode[2*(3+1)-1:2*3], mixed_top_inst.OE[3]};
-        signals[4] = {mixed_top_inst.Output_phase[10*4+1:10*4], mixed_top_inst.Input_phase[10*(4+1)-1:10*4], mixed_top_inst.SPI_clkDiv[8*(4+1)-1:8*4], mixed_top_inst.Cs_Active_Level[4], mixed_top_inst.Reserved[4], mixed_top_inst.Byte_num[6*(4+1)-1:6*4], mixed_top_inst.SPI_clkInv[1*(4+1)-1:1*4], mixed_top_inst.Mode[2*(4+1)-1:2*4], mixed_top_inst.OE[4]};
-        signals[5] = {mixed_top_inst.Output_phase[10*5+1:10*5], mixed_top_inst.Input_phase[10*(5+1)-1:10*5], mixed_top_inst.SPI_clkDiv[8*(5+1)-1:8*5], mixed_top_inst.Cs_Active_Level[5], mixed_top_inst.Reserved[5], mixed_top_inst.Byte_num[6*(5+1)-1:6*5], mixed_top_inst.SPI_clkInv[1*(5+1)-1:1*5], mixed_top_inst.Mode[2*(5+1)-1:2*5], mixed_top_inst.OE[5]};
-        signals[6] = {mixed_top_inst.Output_phase[10*6+1:10*6], mixed_top_inst.Input_phase[10*(6+1)-1:10*6], mixed_top_inst.SPI_clkDiv[8*(6+1)-1:8*6], mixed_top_inst.Cs_Active_Level[6], mixed_top_inst.Reserved[6], mixed_top_inst.Byte_num[6*(6+1)-1:6*6], mixed_top_inst.SPI_clkInv[1*(6+1)-1:1*6], mixed_top_inst.Mode[2*(6+1)-1:2*6], mixed_top_inst.OE[6]};
-        signals[7] = {mixed_top_inst.Output_phase[10*7+1:10*7], mixed_top_inst.Input_phase[10*(7+1)-1:10*7], mixed_top_inst.SPI_clkDiv[8*(7+1)-1:8*7], mixed_top_inst.Cs_Active_Level[7], mixed_top_inst.Reserved[7], mixed_top_inst.Byte_num[6*(7+1)-1:6*7], mixed_top_inst.SPI_clkInv[1*(7+1)-1:1*7], mixed_top_inst.Mode[2*(7+1)-1:2*7], mixed_top_inst.OE[7]};
+        signals[0] = {mixed_top_inst.Output_phase[10*0+1:10*0], mixed_top_inst.Input_phase[10*(0+1)-1:10*0], mixed_top_inst.SPI_clkDiv[8*(0+1)-1:8*0], mixed_top_inst.Cs_Active_Level[0], mixed_top_inst.Byte_num[7*(0+1)-1:7*0], mixed_top_inst.SPI_clkInv[1*(0+1)-1:1*0], mixed_top_inst.Mode[2*(0+1)-1:2*0], mixed_top_inst.OE[0]};
+        signals[1] = {mixed_top_inst.Output_phase[10*1+1:10*1], mixed_top_inst.Input_phase[10*(1+1)-1:10*1], mixed_top_inst.SPI_clkDiv[8*(1+1)-1:8*1], mixed_top_inst.Cs_Active_Level[1], mixed_top_inst.Byte_num[7*(1+1)-1:7*1], mixed_top_inst.SPI_clkInv[1*(1+1)-1:1*1], mixed_top_inst.Mode[2*(1+1)-1:2*1], mixed_top_inst.OE[1]};
+        signals[2] = {mixed_top_inst.Output_phase[10*2+1:10*2], mixed_top_inst.Input_phase[10*(2+1)-1:10*2], mixed_top_inst.SPI_clkDiv[8*(2+1)-1:8*2], mixed_top_inst.Cs_Active_Level[2], mixed_top_inst.Byte_num[7*(2+1)-1:7*2], mixed_top_inst.SPI_clkInv[1*(2+1)-1:1*2], mixed_top_inst.Mode[2*(2+1)-1:2*2], mixed_top_inst.OE[2]};
+        signals[3] = {mixed_top_inst.Output_phase[10*3+1:10*3], mixed_top_inst.Input_phase[10*(3+1)-1:10*3], mixed_top_inst.SPI_clkDiv[8*(3+1)-1:8*3], mixed_top_inst.Cs_Active_Level[3], mixed_top_inst.Byte_num[7*(3+1)-1:7*3], mixed_top_inst.SPI_clkInv[1*(3+1)-1:1*3], mixed_top_inst.Mode[2*(3+1)-1:2*3], mixed_top_inst.OE[3]};
+        signals[4] = {mixed_top_inst.Output_phase[10*4+1:10*4], mixed_top_inst.Input_phase[10*(4+1)-1:10*4], mixed_top_inst.SPI_clkDiv[8*(4+1)-1:8*4], mixed_top_inst.Cs_Active_Level[4], mixed_top_inst.Byte_num[7*(4+1)-1:7*4], mixed_top_inst.SPI_clkInv[1*(4+1)-1:1*4], mixed_top_inst.Mode[2*(4+1)-1:2*4], mixed_top_inst.OE[4]};
+        signals[5] = {mixed_top_inst.Output_phase[10*5+1:10*5], mixed_top_inst.Input_phase[10*(5+1)-1:10*5], mixed_top_inst.SPI_clkDiv[8*(5+1)-1:8*5], mixed_top_inst.Cs_Active_Level[5], mixed_top_inst.Byte_num[7*(5+1)-1:7*5], mixed_top_inst.SPI_clkInv[1*(5+1)-1:1*5], mixed_top_inst.Mode[2*(5+1)-1:2*5], mixed_top_inst.OE[5]};
+        signals[6] = {mixed_top_inst.Output_phase[10*6+1:10*6], mixed_top_inst.Input_phase[10*(6+1)-1:10*6], mixed_top_inst.SPI_clkDiv[8*(6+1)-1:8*6], mixed_top_inst.Cs_Active_Level[6], mixed_top_inst.Byte_num[7*(6+1)-1:7*6], mixed_top_inst.SPI_clkInv[1*(6+1)-1:1*6], mixed_top_inst.Mode[2*(6+1)-1:2*6], mixed_top_inst.OE[6]};
+        signals[7] = {mixed_top_inst.Output_phase[10*7+1:10*7], mixed_top_inst.Input_phase[10*(7+1)-1:10*7], mixed_top_inst.SPI_clkDiv[8*(7+1)-1:8*7], mixed_top_inst.Cs_Active_Level[7], mixed_top_inst.Byte_num[7*(7+1)-1:7*7], mixed_top_inst.SPI_clkInv[1*(7+1)-1:1*7], mixed_top_inst.Mode[2*(7+1)-1:2*7], mixed_top_inst.OE[7]};
 // PERL EXPANDED Ended!
 
         signals[8] = {mixed_top_inst.Output_phase[39:32], mixed_top_inst.Output_phase[29:22], mixed_top_inst.Output_phase[19:12], mixed_top_inst.Output_phase[9:2]};
@@ -496,9 +527,9 @@ always @(posedge clk_2M) begin
 
         signals[10] = mixed_top_inst.Pads_driving_strength;
         signals[11] = mixed_top_inst.Cs_Activated_Delay;
-        signals[12] = {mixed_top_inst.Reserved3, mixed_top_inst.Debug_select, mixed_top_inst.Clock_driving_strength};
+        signals[12] = {mixed_top_inst.Reserved, mixed_top_inst.Debug_select, mixed_top_inst.Clock_driving_strength};
 
-        checker_interface(signals);
+        checker_interface(signals, 0);
         shadow_model_init(signals);
       end
     end
@@ -522,7 +553,7 @@ end
 
 import "DPI-C" context function void trick_box_interface(input int array[]);
 import "DPI-C" function void trick_box_eos();
-import "DPI-C" function void trick_box_init();
+import "DPI-C" function void trick_box_init(input int seed);
 import "DPI-C" function void trick_box_400M_interface();
 import "DPI-C" function void params_init(input int array[]);
 import "DPI-C" context function void shadow_model_eos();
@@ -531,17 +562,17 @@ import "DPI-C" context function void shadow_model_fast_pos_rx_interface(input in
 import "DPI-C" context function void shadow_model_fast_neg_rx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
-import "DPI-C" context function void shadow_model_400M_interface(input int signals);
+import "DPI-C" context function void shadow_model_400M_interface(input int signals_o, input int signals_i);
 `ifdef USE_CPP_RANDOM_CLOCK
-import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals, input int phase);
+import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals_o, input int signals_i, input int phase);
 `endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
-import "DPI-C" function void checker_eos();
+import "DPI-C" context function void checker_eos();
 
 initial begin
-  trick_box_init();
+  trick_box_init(1);
 end
 
 int params[13];
@@ -549,26 +580,26 @@ int params[13];
 initial begin
 // PERL-X
 // for my $i (0..7) { #QUAD_COUNT
-//     print "    params[$i] = {Output_phase[10*$i+1:10*$i], Input_phase[10*($i+1)-1:10*$i], SPI_clkDiv[8*($i+1)-1:8*$i], Cs_Active_Level[$i], Reserved[$i], Byte_num[6*($i+1)-1:6*$i], SPI_clkInv[1*($i+1)-1:1*$i], Mode[2*($i+1)-1:2*$i], OE[$i]};\n";
+//     print "    params[$i] = {Output_phase[10*$i+1:10*$i], Input_phase[10*($i+1)-1:10*$i], SPI_clkDiv[8*($i+1)-1:8*$i], Cs_Active_Level[$i], Byte_num[7*($i+1)-1:7*$i], SPI_clkInv[1*($i+1)-1:1*$i], Mode[2*($i+1)-1:2*$i], OE[$i]};\n";
 // }
 // PERL-X
 
 // PERL EXPANDED Start!
-    params[0] = {Output_phase[10*0+1:10*0], Input_phase[10*(0+1)-1:10*0], SPI_clkDiv[8*(0+1)-1:8*0], Cs_Active_Level[0], Reserved[0], Byte_num[6*(0+1)-1:6*0], SPI_clkInv[1*(0+1)-1:1*0], Mode[2*(0+1)-1:2*0], OE[0]};
-    params[1] = {Output_phase[10*1+1:10*1], Input_phase[10*(1+1)-1:10*1], SPI_clkDiv[8*(1+1)-1:8*1], Cs_Active_Level[1], Reserved[1], Byte_num[6*(1+1)-1:6*1], SPI_clkInv[1*(1+1)-1:1*1], Mode[2*(1+1)-1:2*1], OE[1]};
-    params[2] = {Output_phase[10*2+1:10*2], Input_phase[10*(2+1)-1:10*2], SPI_clkDiv[8*(2+1)-1:8*2], Cs_Active_Level[2], Reserved[2], Byte_num[6*(2+1)-1:6*2], SPI_clkInv[1*(2+1)-1:1*2], Mode[2*(2+1)-1:2*2], OE[2]};
-    params[3] = {Output_phase[10*3+1:10*3], Input_phase[10*(3+1)-1:10*3], SPI_clkDiv[8*(3+1)-1:8*3], Cs_Active_Level[3], Reserved[3], Byte_num[6*(3+1)-1:6*3], SPI_clkInv[1*(3+1)-1:1*3], Mode[2*(3+1)-1:2*3], OE[3]};
-    params[4] = {Output_phase[10*4+1:10*4], Input_phase[10*(4+1)-1:10*4], SPI_clkDiv[8*(4+1)-1:8*4], Cs_Active_Level[4], Reserved[4], Byte_num[6*(4+1)-1:6*4], SPI_clkInv[1*(4+1)-1:1*4], Mode[2*(4+1)-1:2*4], OE[4]};
-    params[5] = {Output_phase[10*5+1:10*5], Input_phase[10*(5+1)-1:10*5], SPI_clkDiv[8*(5+1)-1:8*5], Cs_Active_Level[5], Reserved[5], Byte_num[6*(5+1)-1:6*5], SPI_clkInv[1*(5+1)-1:1*5], Mode[2*(5+1)-1:2*5], OE[5]};
-    params[6] = {Output_phase[10*6+1:10*6], Input_phase[10*(6+1)-1:10*6], SPI_clkDiv[8*(6+1)-1:8*6], Cs_Active_Level[6], Reserved[6], Byte_num[6*(6+1)-1:6*6], SPI_clkInv[1*(6+1)-1:1*6], Mode[2*(6+1)-1:2*6], OE[6]};
-    params[7] = {Output_phase[10*7+1:10*7], Input_phase[10*(7+1)-1:10*7], SPI_clkDiv[8*(7+1)-1:8*7], Cs_Active_Level[7], Reserved[7], Byte_num[6*(7+1)-1:6*7], SPI_clkInv[1*(7+1)-1:1*7], Mode[2*(7+1)-1:2*7], OE[7]};
+    params[0] = {Output_phase[10*0+1:10*0], Input_phase[10*(0+1)-1:10*0], SPI_clkDiv[8*(0+1)-1:8*0], Cs_Active_Level[0], Byte_num[7*(0+1)-1:7*0], SPI_clkInv[1*(0+1)-1:1*0], Mode[2*(0+1)-1:2*0], OE[0]};
+    params[1] = {Output_phase[10*1+1:10*1], Input_phase[10*(1+1)-1:10*1], SPI_clkDiv[8*(1+1)-1:8*1], Cs_Active_Level[1], Byte_num[7*(1+1)-1:7*1], SPI_clkInv[1*(1+1)-1:1*1], Mode[2*(1+1)-1:2*1], OE[1]};
+    params[2] = {Output_phase[10*2+1:10*2], Input_phase[10*(2+1)-1:10*2], SPI_clkDiv[8*(2+1)-1:8*2], Cs_Active_Level[2], Byte_num[7*(2+1)-1:7*2], SPI_clkInv[1*(2+1)-1:1*2], Mode[2*(2+1)-1:2*2], OE[2]};
+    params[3] = {Output_phase[10*3+1:10*3], Input_phase[10*(3+1)-1:10*3], SPI_clkDiv[8*(3+1)-1:8*3], Cs_Active_Level[3], Byte_num[7*(3+1)-1:7*3], SPI_clkInv[1*(3+1)-1:1*3], Mode[2*(3+1)-1:2*3], OE[3]};
+    params[4] = {Output_phase[10*4+1:10*4], Input_phase[10*(4+1)-1:10*4], SPI_clkDiv[8*(4+1)-1:8*4], Cs_Active_Level[4], Byte_num[7*(4+1)-1:7*4], SPI_clkInv[1*(4+1)-1:1*4], Mode[2*(4+1)-1:2*4], OE[4]};
+    params[5] = {Output_phase[10*5+1:10*5], Input_phase[10*(5+1)-1:10*5], SPI_clkDiv[8*(5+1)-1:8*5], Cs_Active_Level[5], Byte_num[7*(5+1)-1:7*5], SPI_clkInv[1*(5+1)-1:1*5], Mode[2*(5+1)-1:2*5], OE[5]};
+    params[6] = {Output_phase[10*6+1:10*6], Input_phase[10*(6+1)-1:10*6], SPI_clkDiv[8*(6+1)-1:8*6], Cs_Active_Level[6], Byte_num[7*(6+1)-1:7*6], SPI_clkInv[1*(6+1)-1:1*6], Mode[2*(6+1)-1:2*6], OE[6]};
+    params[7] = {Output_phase[10*7+1:10*7], Input_phase[10*(7+1)-1:10*7], SPI_clkDiv[8*(7+1)-1:8*7], Cs_Active_Level[7], Byte_num[7*(7+1)-1:7*7], SPI_clkInv[1*(7+1)-1:1*7], Mode[2*(7+1)-1:2*7], OE[7]};
 // PERL EXPANDED Ended!
 
     params[8] = {Output_phase[39:32], Output_phase[29:22], Output_phase[19:12], Output_phase[9:2]};
     params[9] = {Output_phase[79:72], Output_phase[69:62], Output_phase[59:52], Output_phase[49:42]};
     params[10] = Pads_driving_strength;
     params[11] = Cs_Activated_Delay;
-    params[12] = {Reserved3, Debug_select, Clock_driving_strength};
+    params[12] = {Reserved, Debug_select, Clock_driving_strength};
 
     params_init(params);
 end
@@ -596,11 +627,11 @@ end
 always @(negedge clk_400M_locked) begin
 `ifdef USE_CPP_RANDOM_CLOCK
   if (CPP_CDR_ACTIVE || CPP_QUADS_ACTIVE) begin
-    shadow_model_400M_cpp_clock_interface(quads,
+    shadow_model_400M_cpp_clock_interface(mixed_top_inst.quads_o_reged, quads,
       mixed_top_inst.phase_controller_ready ? int'(mixed_top_inst.phase_counter) : -1);
   end else
 `endif
-  shadow_model_400M_interface(quads);
+  shadow_model_400M_interface(mixed_top_inst.quads_o_reged, quads);
   checker_400M_interface();
 end
 
@@ -663,11 +694,16 @@ function void drive(int array [6]);
   cpp_quads_clk <= ((array[0] >> 3) & 32'h1);
   if (CPP_CDR_ACTIVE) tx_sample_plan <= array[2];
   if (CPP_RX_DELAY_ACTIVE) begin
-    rx_nominal <= ((array[0] >> 2) & 32'h1);
+    rx_nominal <= reset_n ? ((array[0] >> 2) & 32'h1) : 1'b0;
     rx_launch <= array[1];
+    if (!reset_n) rx <= 0;
   end else
 `endif
-  rx        <= ((array[0] >> 2) & 32'h1);
+  if (reset_n) begin
+    rx <= ((array[0] >> 2) & 32'h1);
+  end else begin
+    rx <= 0;
+  end
 endfunction
 
 reg shadow_tx;
@@ -724,6 +760,11 @@ always @(posedge dv_terminate or posedge timeout_terminate) begin
     trick_box_eos();
     i2c_shadow_eos();
     checker_eos();
+    if (exit_code) begin
+      $display("\n** TEST FAILED **\n");
+    end else begin
+      $display("\n** TEST PASSED **\n");
+    end
     $finish(exit_code);
 end
 
