@@ -1,0 +1,92 @@
+Cs_Activated_Delay 4 0101
+Pads_driving_strength 4 0101
+Output_phase 10 0000000000
+Input_phase 10 0000000000
+SPI_clkDiv 8 01010101
+Cs_Active_Level 1 0
+Byte_num 7 0010101
+SPI_clkInv 1 0
+Mode 2 01
+OE 1 1
+end
+Cs_Activated_Delay 4 1010
+Pads_driving_strength 4 1010
+Output_phase 10 0000000001
+Input_phase 10 0000000001
+SPI_clkDiv 8 10101010
+Cs_Active_Level 1 1
+Byte_num 7 0101010
+SPI_clkInv 1 1
+Mode 2 01
+OE 1 0
+end
+Cs_Activated_Delay 4 0101
+Pads_driving_strength 4 0101
+Output_phase 10 0000000010
+Input_phase 10 0000000010
+SPI_clkDiv 8 01010101
+Cs_Active_Level 1 0
+Byte_num 7 0010101
+SPI_clkInv 1 0
+Mode 2 01
+OE 1 1
+end
+Cs_Activated_Delay 4 1010
+Pads_driving_strength 4 1010
+Output_phase 10 0000000011
+Input_phase 10 0000000011
+SPI_clkDiv 8 10101010
+Cs_Active_Level 1 1
+Byte_num 7 0101010
+SPI_clkInv 1 1
+Mode 2 01
+OE 1 0
+end
+Cs_Activated_Delay 4 0101
+Pads_driving_strength 4 0101
+Output_phase 10 0000000100
+Input_phase 10 0000000100
+SPI_clkDiv 8 01010101
+Cs_Active_Level 1 0
+Byte_num 7 0010101
+SPI_clkInv 1 0
+Mode 2 01
+OE 1 1
+end
+Cs_Activated_Delay 4 1010
+Pads_driving_strength 4 1010
+Output_phase 10 0000000101
+Input_phase 10 0000000101
+SPI_clkDiv 8 10101010
+Cs_Active_Level 1 1
+Byte_num 7 0101010
+SPI_clkInv 1 1
+Mode 2 01
+OE 1 0
+end
+Cs_Activated_Delay 4 0101
+Pads_driving_strength 4 0101
+Output_phase 10 0000000110
+Input_phase 10 0000000110
+SPI_clkDiv 8 01010101
+Cs_Active_Level 1 0
+Byte_num 7 0010101
+SPI_clkInv 1 0
+Mode 2 01
+OE 1 1
+end
+Cs_Activated_Delay 4 1010
+Pads_driving_strength 4 1010
+Output_phase 10 0000000111
+Input_phase 10 0000000111
+SPI_clkDiv 8 10101010
+Cs_Active_Level 1 1
+Byte_num 7 0101010
+SPI_clkInv 1 1
+Mode 2 01
+OE 1 0
+end
+Reserved 5 10101
+Debug_select 2 00
+Clock_driving_strength 1 0
+end

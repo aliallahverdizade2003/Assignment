@@ -13,7 +13,6 @@ extern uint32_t Output_phase[QUAD_COUNT];
 extern uint32_t Input_phase[QUAD_COUNT];
 extern uint32_t SPI_clkDiv[QUAD_COUNT];
 extern uint32_t Cs_Active_Level[QUAD_COUNT];
-extern uint32_t Reserved[QUAD_COUNT];
 extern uint32_t Byte_num[QUAD_COUNT];
 extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
@@ -24,7 +23,7 @@ bool g_locked{false};
 unsigned int _test_fail_checker = 0UL;
 
 // tbench functions
-extern "C" int sim_exit(int code);
+extern "C" void sim_exit(int code);
 
 int32_t bit_pos_tx{};
 uint32_t rec_data_tx[4]{};
@@ -47,6 +46,10 @@ uint32_t seed_match_counter_0{};
 uint32_t seed_match_counter_1{};
 uint32_t seed_match_counter_2{};
 uint32_t seed_match_counter_3{};
+
+#ifdef USE_CPP_RANDOM_CLOCK
+static bool checked_tx_word{};
+#endif
 
 void SyncCounterTx(uint32_t l);
 void WordAlignDetectTx(uint32_t l);
@@ -345,6 +348,12 @@ extern "C" void checker_400M_interface() {
 }
 
 extern "C" void checker_eos() {
+#ifdef USE_CPP_RANDOM_CLOCK
+  if (!checked_tx_word) {
+    printf("Checker Error: no TX word was decoded with word and counter lock.\n");
+    _test_fail_checker = 1;
+  }
+#endif
   if(_test_fail_checker == 1) {
     sim_exit(1);
   }
@@ -365,7 +374,12 @@ static void sample_tx_bit(int signals) {
     WordAlignDetectTx(0);
     DeScrambleTx(0);
     g_locked = waLock_tx[0] && csLock_tx[0];
-    if (g_locked) CheckTx();
+    if (g_locked) {
+#ifdef USE_CPP_RANDOM_CLOCK
+      checked_tx_word = true;
+#endif
+      CheckTx();
+    }
   }
 }
 
