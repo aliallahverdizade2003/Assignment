@@ -409,7 +409,7 @@ generate
     end else if (Mode[(2*k+1):(2*k)] == 2'b10) begin
     end else begin // SPI
       tr_model #(
-        .BYTE_NUM(Byte_num[(7*k+5):(7*k)]),
+        .BYTE_NUM(Byte_num[(7*k+6):(7*k)]),
         .CS_ACTIVE(Cs_Active_Level[k])
       ) tr_model_inst_0 (
         .reset_n(quads_pll_lock),
@@ -499,20 +499,19 @@ always @(posedge clk_2M) begin
         first_time <= 1'b0;
 // PERL-X
 // for my $i (0..7) { #QUAD_COUNT
-//     print "        signals[$i] = {mixed_top_inst.Output_phase[10*$i+1:10*$i], mixed_top_inst.Input_phase[10*($i+1)-1:10*$i], mixed_top_inst.SPI_clkDiv[8*($i+1)-1:8*$i], mixed_top_inst.Cs_Active_Level[$i], mixed_top_inst.Reserved[$i], mixed_top_inst.Byte_num[6*($i+1)-1:6*$i], mixed_top_inst.SPI_clkInv[1*($i+1)-1:1*$i], mixed_top_inst.Mode[2*($i+1)-1:2*$i], mixed_top_inst.OE[$i]};\n";
+//     print "        signals[$i] = {mixed_top_inst.Output_phase[10*$i+1:10*$i], mixed_top_inst.Input_phase[10*($i+1)-1:10*$i], mixed_top_inst.SPI_clkDiv[8*($i+1)-1:8*$i], mixed_top_inst.Cs_Active_Level[$i], mixed_top_inst.Byte_num[7*($i+1)-1:7*$i], mixed_top_inst.SPI_clkInv[1*($i+1)-1:1*$i], mixed_top_inst.Mode[2*($i+1)-1:2*$i], mixed_top_inst.OE[$i]};\n";
 // }
 // PERL-X
 
-// EEPROM bit 10 is reserved in the RTL and occupies the top bit of the legacy packed field.
 // PERL EXPANDED Start!
-        signals[0] = {mixed_top_inst.Output_phase[10*0+1:10*0], mixed_top_inst.Input_phase[10*(0+1)-1:10*0], mixed_top_inst.SPI_clkDiv[8*(0+1)-1:8*0], mixed_top_inst.Cs_Active_Level[0], mixed_top_inst.Reserved[0], mixed_top_inst.Byte_num[6*(0+1)-1:6*0], mixed_top_inst.SPI_clkInv[1*(0+1)-1:1*0], mixed_top_inst.Mode[2*(0+1)-1:2*0], mixed_top_inst.OE[0]};
-        signals[1] = {mixed_top_inst.Output_phase[10*1+1:10*1], mixed_top_inst.Input_phase[10*(1+1)-1:10*1], mixed_top_inst.SPI_clkDiv[8*(1+1)-1:8*1], mixed_top_inst.Cs_Active_Level[1], mixed_top_inst.Reserved[1], mixed_top_inst.Byte_num[6*(1+1)-1:6*1], mixed_top_inst.SPI_clkInv[1*(1+1)-1:1*1], mixed_top_inst.Mode[2*(1+1)-1:2*1], mixed_top_inst.OE[1]};
-        signals[2] = {mixed_top_inst.Output_phase[10*2+1:10*2], mixed_top_inst.Input_phase[10*(2+1)-1:10*2], mixed_top_inst.SPI_clkDiv[8*(2+1)-1:8*2], mixed_top_inst.Cs_Active_Level[2], mixed_top_inst.Reserved[2], mixed_top_inst.Byte_num[6*(2+1)-1:6*2], mixed_top_inst.SPI_clkInv[1*(2+1)-1:1*2], mixed_top_inst.Mode[2*(2+1)-1:2*2], mixed_top_inst.OE[2]};
-        signals[3] = {mixed_top_inst.Output_phase[10*3+1:10*3], mixed_top_inst.Input_phase[10*(3+1)-1:10*3], mixed_top_inst.SPI_clkDiv[8*(3+1)-1:8*3], mixed_top_inst.Cs_Active_Level[3], mixed_top_inst.Reserved[3], mixed_top_inst.Byte_num[6*(3+1)-1:6*3], mixed_top_inst.SPI_clkInv[1*(3+1)-1:1*3], mixed_top_inst.Mode[2*(3+1)-1:2*3], mixed_top_inst.OE[3]};
-        signals[4] = {mixed_top_inst.Output_phase[10*4+1:10*4], mixed_top_inst.Input_phase[10*(4+1)-1:10*4], mixed_top_inst.SPI_clkDiv[8*(4+1)-1:8*4], mixed_top_inst.Cs_Active_Level[4], mixed_top_inst.Reserved[4], mixed_top_inst.Byte_num[6*(4+1)-1:6*4], mixed_top_inst.SPI_clkInv[1*(4+1)-1:1*4], mixed_top_inst.Mode[2*(4+1)-1:2*4], mixed_top_inst.OE[4]};
-        signals[5] = {mixed_top_inst.Output_phase[10*5+1:10*5], mixed_top_inst.Input_phase[10*(5+1)-1:10*5], mixed_top_inst.SPI_clkDiv[8*(5+1)-1:8*5], mixed_top_inst.Cs_Active_Level[5], mixed_top_inst.Reserved[5], mixed_top_inst.Byte_num[6*(5+1)-1:6*5], mixed_top_inst.SPI_clkInv[1*(5+1)-1:1*5], mixed_top_inst.Mode[2*(5+1)-1:2*5], mixed_top_inst.OE[5]};
-        signals[6] = {mixed_top_inst.Output_phase[10*6+1:10*6], mixed_top_inst.Input_phase[10*(6+1)-1:10*6], mixed_top_inst.SPI_clkDiv[8*(6+1)-1:8*6], mixed_top_inst.Cs_Active_Level[6], mixed_top_inst.Reserved[6], mixed_top_inst.Byte_num[6*(6+1)-1:6*6], mixed_top_inst.SPI_clkInv[1*(6+1)-1:1*6], mixed_top_inst.Mode[2*(6+1)-1:2*6], mixed_top_inst.OE[6]};
-        signals[7] = {mixed_top_inst.Output_phase[10*7+1:10*7], mixed_top_inst.Input_phase[10*(7+1)-1:10*7], mixed_top_inst.SPI_clkDiv[8*(7+1)-1:8*7], mixed_top_inst.Cs_Active_Level[7], mixed_top_inst.Reserved[7], mixed_top_inst.Byte_num[6*(7+1)-1:6*7], mixed_top_inst.SPI_clkInv[1*(7+1)-1:1*7], mixed_top_inst.Mode[2*(7+1)-1:2*7], mixed_top_inst.OE[7]};
+        signals[0] = {mixed_top_inst.Output_phase[10*0+1:10*0], mixed_top_inst.Input_phase[10*(0+1)-1:10*0], mixed_top_inst.SPI_clkDiv[8*(0+1)-1:8*0], mixed_top_inst.Cs_Active_Level[0], mixed_top_inst.Byte_num[7*(0+1)-1:7*0], mixed_top_inst.SPI_clkInv[1*(0+1)-1:1*0], mixed_top_inst.Mode[2*(0+1)-1:2*0], mixed_top_inst.OE[0]};
+        signals[1] = {mixed_top_inst.Output_phase[10*1+1:10*1], mixed_top_inst.Input_phase[10*(1+1)-1:10*1], mixed_top_inst.SPI_clkDiv[8*(1+1)-1:8*1], mixed_top_inst.Cs_Active_Level[1], mixed_top_inst.Byte_num[7*(1+1)-1:7*1], mixed_top_inst.SPI_clkInv[1*(1+1)-1:1*1], mixed_top_inst.Mode[2*(1+1)-1:2*1], mixed_top_inst.OE[1]};
+        signals[2] = {mixed_top_inst.Output_phase[10*2+1:10*2], mixed_top_inst.Input_phase[10*(2+1)-1:10*2], mixed_top_inst.SPI_clkDiv[8*(2+1)-1:8*2], mixed_top_inst.Cs_Active_Level[2], mixed_top_inst.Byte_num[7*(2+1)-1:7*2], mixed_top_inst.SPI_clkInv[1*(2+1)-1:1*2], mixed_top_inst.Mode[2*(2+1)-1:2*2], mixed_top_inst.OE[2]};
+        signals[3] = {mixed_top_inst.Output_phase[10*3+1:10*3], mixed_top_inst.Input_phase[10*(3+1)-1:10*3], mixed_top_inst.SPI_clkDiv[8*(3+1)-1:8*3], mixed_top_inst.Cs_Active_Level[3], mixed_top_inst.Byte_num[7*(3+1)-1:7*3], mixed_top_inst.SPI_clkInv[1*(3+1)-1:1*3], mixed_top_inst.Mode[2*(3+1)-1:2*3], mixed_top_inst.OE[3]};
+        signals[4] = {mixed_top_inst.Output_phase[10*4+1:10*4], mixed_top_inst.Input_phase[10*(4+1)-1:10*4], mixed_top_inst.SPI_clkDiv[8*(4+1)-1:8*4], mixed_top_inst.Cs_Active_Level[4], mixed_top_inst.Byte_num[7*(4+1)-1:7*4], mixed_top_inst.SPI_clkInv[1*(4+1)-1:1*4], mixed_top_inst.Mode[2*(4+1)-1:2*4], mixed_top_inst.OE[4]};
+        signals[5] = {mixed_top_inst.Output_phase[10*5+1:10*5], mixed_top_inst.Input_phase[10*(5+1)-1:10*5], mixed_top_inst.SPI_clkDiv[8*(5+1)-1:8*5], mixed_top_inst.Cs_Active_Level[5], mixed_top_inst.Byte_num[7*(5+1)-1:7*5], mixed_top_inst.SPI_clkInv[1*(5+1)-1:1*5], mixed_top_inst.Mode[2*(5+1)-1:2*5], mixed_top_inst.OE[5]};
+        signals[6] = {mixed_top_inst.Output_phase[10*6+1:10*6], mixed_top_inst.Input_phase[10*(6+1)-1:10*6], mixed_top_inst.SPI_clkDiv[8*(6+1)-1:8*6], mixed_top_inst.Cs_Active_Level[6], mixed_top_inst.Byte_num[7*(6+1)-1:7*6], mixed_top_inst.SPI_clkInv[1*(6+1)-1:1*6], mixed_top_inst.Mode[2*(6+1)-1:2*6], mixed_top_inst.OE[6]};
+        signals[7] = {mixed_top_inst.Output_phase[10*7+1:10*7], mixed_top_inst.Input_phase[10*(7+1)-1:10*7], mixed_top_inst.SPI_clkDiv[8*(7+1)-1:8*7], mixed_top_inst.Cs_Active_Level[7], mixed_top_inst.Byte_num[7*(7+1)-1:7*7], mixed_top_inst.SPI_clkInv[1*(7+1)-1:1*7], mixed_top_inst.Mode[2*(7+1)-1:2*7], mixed_top_inst.OE[7]};
 // PERL EXPANDED Ended!
 
         signals[8] = {mixed_top_inst.Output_phase[39:32], mixed_top_inst.Output_phase[29:22], mixed_top_inst.Output_phase[19:12], mixed_top_inst.Output_phase[9:2]};
@@ -520,7 +519,7 @@ always @(posedge clk_2M) begin
 
         signals[10] = mixed_top_inst.Pads_driving_strength;
         signals[11] = mixed_top_inst.Cs_Activated_Delay;
-        signals[12] = {mixed_top_inst.Reserved3, mixed_top_inst.Debug_select, mixed_top_inst.Clock_driving_strength};
+        signals[12] = {mixed_top_inst.Reserved, mixed_top_inst.Debug_select, mixed_top_inst.Clock_driving_strength};
 
         checker_interface(signals, 0);
 `ifndef USE_CPP_RANDOM_CLOCK

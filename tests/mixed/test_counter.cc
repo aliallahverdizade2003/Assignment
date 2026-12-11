@@ -37,7 +37,7 @@ extern "C" void params_init(const svOpenArrayHandle ptr) {
         OE[k] = input_array[k] & 0x1UL;
         Mode[k] = (input_array[k] & 0x6UL) >> 1;
         SPI_clkInv[k] = (input_array[k] & 0x8UL) >> 3;
-        Byte_num[k] = (input_array[k] & 0x3f0UL) >> 4;
+        Byte_num[k] = (input_array[k] & 0x7f0UL) >> 4;
         Cs_Active_Level[k] = (input_array[k] & 0x800UL) >> 11;
         SPI_clkDiv[k] = (input_array[k] & 0xff000UL) >> 12;
         Input_phase[k] = (input_array[k] & 0x3ff00000UL) >> 20;
