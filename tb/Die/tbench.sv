@@ -545,7 +545,7 @@ import "DPI-C" context function void shadow_model_400M_interface(input int signa
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
-import "DPI-C" context function void checker_eos();
+import "DPI-C" function void checker_eos();
 
 initial begin
   trick_box_init();
