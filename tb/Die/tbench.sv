@@ -457,6 +457,7 @@ end
 
 // dpi interface
 import "DPI-C" context function void checker_interface(input int array[]);
+`ifndef USE_CPP_RANDOM_CLOCK
 import "DPI-C" context function void i2c_shadow_interface(input int array[]);
 import "DPI-C" function void i2c_shadow_eos();
 import "DPI-C" function void i2c_shadow_init();
@@ -465,8 +466,10 @@ initial begin
     i2c_shadow_init();
 end
 
-int signals[13];
 int signals_i2c[2];
+`endif
+
+int signals[13];
 
 reg first_time = 1'b1;
 
@@ -499,11 +502,14 @@ always @(posedge clk_2M) begin
         signals[12] = {mixed_top_inst.Reserved3, mixed_top_inst.Debug_select, mixed_top_inst.Clock_driving_strength};
 
         checker_interface(signals);
+`ifndef USE_CPP_RANDOM_CLOCK
         shadow_model_init(signals);
+`endif
       end
     end
 end
 
+`ifndef USE_CPP_RANDOM_CLOCK
 `define DBG
 `undef DBG
 
@@ -520,11 +526,14 @@ always @(posedge clk_2M) begin
     end
 end
 
+`endif
+
 import "DPI-C" context function void trick_box_interface(input int array[]);
 import "DPI-C" function void trick_box_eos();
 import "DPI-C" function void trick_box_init();
 import "DPI-C" function void trick_box_400M_interface();
 import "DPI-C" function void params_init(input int array[]);
+`ifndef USE_CPP_RANDOM_CLOCK
 import "DPI-C" context function void shadow_model_eos();
 import "DPI-C" function void shadow_model_init(input int array[]);
 import "DPI-C" context function void shadow_model_fast_pos_rx_interface(input int signals);
@@ -532,13 +541,11 @@ import "DPI-C" context function void shadow_model_fast_neg_rx_interface(input in
 import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_400M_interface(input int signals);
-`ifdef USE_CPP_RANDOM_CLOCK
-import "DPI-C" context function void shadow_model_400M_cpp_clock_interface(input int signals, input int phase);
 `endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
-import "DPI-C" function void checker_eos();
+import "DPI-C" context function void checker_eos();
 
 initial begin
   trick_box_init();
@@ -594,16 +601,13 @@ always @(posedge quads_clk_source) begin
 end
 
 always @(negedge clk_400M_locked) begin
-`ifdef USE_CPP_RANDOM_CLOCK
-  if (CPP_CDR_ACTIVE || CPP_QUADS_ACTIVE) begin
-    shadow_model_400M_cpp_clock_interface(quads,
-      mixed_top_inst.phase_controller_ready ? int'(mixed_top_inst.phase_counter) : -1);
-  end else
-`endif
+`ifndef USE_CPP_RANDOM_CLOCK
   shadow_model_400M_interface(quads);
+`endif
   checker_400M_interface();
 end
 
+`ifndef USE_CPP_RANDOM_CLOCK
 wire clkFastShadowRx = cdr_fstclk_source;
 
 always @(posedge clkFastShadowRx) begin
@@ -613,6 +617,8 @@ end
 always @(negedge clkFastShadowRx) begin
   if (reset_n) shadow_model_fast_neg_rx_interface({rx});
 end
+
+`endif
 
 `ifdef USE_CPP_RANDOM_CLOCK
 reg tx_midpoint_clk = 1'b0;
@@ -625,26 +631,24 @@ always @(posedge tx_sample_plan[0]) begin
     #(edge_spacing * BANG_PERIOD / 2.0) tx_midpoint_clk <= next_level;
 end
 
-wire clkFastShadowTx = CPP_CDR_ACTIVE ? tx_midpoint_clk : ser_cdr_clk;
-wire tx_midpoint_enabled = CPP_CDR_ACTIVE;
+wire clkFastCheckerTx = CPP_CDR_ACTIVE ? tx_midpoint_clk : ser_cdr_clk;
 `else
-wire clkFastShadowTx = ser_cdr_clk;
-wire tx_midpoint_enabled = 1'b0;
+wire clkFastCheckerTx = ser_cdr_clk;
+
+always @(posedge ser_cdr_clk) begin
+  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx});
+end
+
+always @(negedge ser_cdr_clk) begin
+  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx});
+end
 `endif
 
-always @(posedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx_midpoint_enabled, tx});
-end
-
-always @(negedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx_midpoint_enabled, tx});
-end
-
-always @(posedge clkFastShadowTx) begin
+always @(posedge clkFastCheckerTx) begin
   checker_pos_interface({tx});
 end
 
-always @(negedge clkFastShadowTx) begin
+always @(negedge clkFastCheckerTx) begin
   checker_neg_interface({tx});
 end
 
@@ -720,9 +724,13 @@ function void sim_exit(int code);
 endfunction
 
 always @(posedge dv_terminate or posedge timeout_terminate) begin
+`ifndef USE_CPP_RANDOM_CLOCK
     shadow_model_eos();
+`endif
     trick_box_eos();
+`ifndef USE_CPP_RANDOM_CLOCK
     i2c_shadow_eos();
+`endif
     checker_eos();
     $finish(exit_code);
 end
