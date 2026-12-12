@@ -190,9 +190,7 @@ void TestCounter::DriveSignals() {
   output_array[0] |= signals.clk;
   output_array[0] |= (signals.clk10x << 1);
   output_array[0] |= (signals.rx     << 2);
-#ifdef USE_CPP_RANDOM_CLOCK
   output_array[0] |= (signals.quads_clk << 3);
-#endif
 }
 
 void TestCounter::TxGenerate() {

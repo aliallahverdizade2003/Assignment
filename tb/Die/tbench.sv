@@ -6,6 +6,7 @@ localparam TIMEOUT = 3_000_000;
 
 parameter real clk10x_FREQ = 500_000_000;
 parameter real clk10x_PERIOD = 1000000000.0 / clk10x_FREQ;
+
 `ifdef USE_CPP_RANDOM_CLOCK
   parameter real BANG_PERIOD = clk10x_PERIOD / 16.0;
 `else
@@ -19,10 +20,10 @@ reg timeout_terminate = 1'b0;
 localparam CLK_2M_PERIOD = 500ns;
 localparam CLK_400M_PERIOD = 2.5ns;
 
-`ifdef USE_CPP_RANDOM_CLOCK
 parameter int CDR_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 parameter int QUADS_CLK_JITTER = 2; // 125 ps steps in USE_CPP_RANDOM_CLOCK
 parameter int RX_INPUT_DELAY_PS = 50; // Maximum advance or delay of each RX bit in ps
+`ifdef USE_CPP_RANDOM_CLOCK
 localparam bit CPP_CDR_ACTIVE = (CDR_CLK_JITTER > 0);
 localparam bit CPP_QUADS_ACTIVE = (QUADS_CLK_JITTER > 0);
 localparam bit CPP_RX_DELAY_ACTIVE = (RX_INPUT_DELAY_PS > 0);
@@ -34,9 +35,7 @@ localparam real RX_LOOKAHEAD = 4.0 * BANG_PERIOD;
 reg bang_clk;
 
 reg clk;
-`ifdef USE_CPP_RANDOM_CLOCK
 reg clk10x;
-`endif
 
 reg pll_lock;
 
@@ -44,9 +43,7 @@ initial begin
   $display("Fast Clock Freq = %d", clk10x_FREQ);
   bang_clk = 0;
   clk = 0;
-`ifdef USE_CPP_RANDOM_CLOCK
   clk10x = 0;
-`endif
   pll_lock = 0;
 end
 
@@ -71,11 +68,11 @@ reg rx_p1;
 reg rx_p1_n;
 wire tx;
 
+
 always @(rx) begin
   #(clk10x_PERIOD/4 + 1.5ns/4) rx_p1 = rx;
   rx_p1_n = !rx;
 end
-
 `ifdef USE_CPP_RANDOM_CLOCK
 reg rx_nominal;
 int rx_launch = 0;
@@ -104,6 +101,10 @@ cdr #(
   .clock(des_cdr_clk),
   .data()
 );
+
+`ifdef USE_CPP_RANDOM_CLOCK
+wire cdr_fstclk_source = CPP_CDR_ACTIVE ? clk10x : des_cdr_clk;
+`endif
 
 wire ser_cdr_clk;
 
@@ -218,7 +219,7 @@ mixed_top #(
     .cdr_init(),
     .cdr_lock(1'b1),
 `ifdef USE_CPP_RANDOM_CLOCK
-    .cdr_fstclk(CPP_CDR_ACTIVE ? clk10x : des_cdr_clk),
+    .cdr_fstclk(cdr_fstclk_source),
 `else
     .cdr_fstclk(des_cdr_clk),
 `endif
@@ -548,6 +549,7 @@ always @(posedge clk_2M) begin
     end
 end
 
+//`ifndef USE_CPP_RANDOM_CLOCK
 `define DBG
 `undef DBG
 
@@ -569,7 +571,6 @@ import "DPI-C" function void trick_box_eos();
 import "DPI-C" function void trick_box_init();
 import "DPI-C" function void trick_box_400M_interface();
 import "DPI-C" function void params_init(input int array[]);
-`ifndef USE_CPP_RANDOM_CLOCK
 import "DPI-C" context function void shadow_model_eos();
 import "DPI-C" function void shadow_model_init(input int array[]);
 import "DPI-C" context function void shadow_model_fast_pos_rx_interface(input int signals);
@@ -577,15 +578,10 @@ import "DPI-C" context function void shadow_model_fast_neg_rx_interface(input in
 import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_400M_interface(input int signals_o, input int signals_i);
-`endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
-`ifdef USE_CPP_RANDOM_CLOCK
 import "DPI-C" context function void checker_eos();
-`else
-import "DPI-C" function void checker_eos();
-`endif
 
 initial begin
   trick_box_init();
@@ -620,25 +616,21 @@ initial begin
     params_init(params);
 end
 
-`ifdef USE_CPP_RANDOM_CLOCK
 int jitter_var[1];
 
 initial begin
+`ifdef USE_CPP_RANDOM_CLOCK
   if (RX_INPUT_DELAY_PS < 0 || RX_INPUT_DELAY_PS > 65535 || RX_INPUT_DELAY_PS * 1ps >= RX_LOOKAHEAD)
     $fatal(1, "RX_INPUT_DELAY_PS must fit in 16 bits and be less than half an RX bit");
   jitter_var[0] = (RX_INPUT_DELAY_PS << 16) | (QUADS_JITTER_TICKS << 8) | CDR_JITTER_TICKS;
-end
 `else
-int dummy[1];
+  jitter_var[0] = CDR_CLK_JITTER;
 `endif
+end
 
 always @(posedge bang_clk) begin
   if (reset_n_p2) begin
-`ifdef USE_CPP_RANDOM_CLOCK
     trick_box_interface(jitter_var);
-`else
-    trick_box_interface(dummy);
-`endif
   end
 end
 
@@ -667,16 +659,6 @@ end
 always @(negedge clkFastShadowRx) begin
   if (reset_n_p2) shadow_model_fast_neg_rx_interface({rx});
 end
-
-wire clkFastShadowTx = ser_cdr_clk;
-
-always @(posedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx});
-end
-
-always @(negedge clkFastShadowTx) begin
-  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx});
-end
 `endif
 
 `ifdef USE_CPP_RANDOM_CLOCK
@@ -691,35 +673,42 @@ always @(posedge tx_sample_plan[0]) begin
 end
 
 wire clkFastCheckerTx = CPP_CDR_ACTIVE ? tx_midpoint_clk : ser_cdr_clk;
-
-always @(posedge clkFastCheckerTx) begin
-  checker_pos_interface({tx});
-end
-
-always @(negedge clkFastCheckerTx) begin
-  checker_neg_interface({tx});
-end
+`define DIE_TX_CHECK_CLOCK clkFastCheckerTx
 `else
-always @(posedge ser_cdr_clk) begin
-  checker_pos_interface({tx});
+`define DIE_TX_CHECK_CLOCK ser_cdr_clk
+wire clkFastShadowTx = ser_cdr_clk;
+
+always @(posedge clkFastShadowTx) begin
+  if (quads_pll_lock) shadow_model_fast_pos_tx_interface({tx});
 end
 
-always @(negedge ser_cdr_clk) begin
-  checker_neg_interface({tx});
+always @(negedge clkFastShadowTx) begin
+  if (quads_pll_lock) shadow_model_fast_neg_tx_interface({tx});
 end
 `endif
+
+always @(posedge `DIE_TX_CHECK_CLOCK) begin
+  checker_pos_interface({tx});
+end
+
+always @(negedge `DIE_TX_CHECK_CLOCK) begin
+  checker_neg_interface({tx});
+end
+
+`undef DIE_TX_CHECK_CLOCK
 
 export "DPI-C" function drive;
 export "DPI-C" function check_tx;
 export "DPI-C" function drive_debug1;
 export "DPI-C" function drive_debug2;
+export "DPI-C" function drive_debug3;
 export "DPI-C" function drive_quads_debug;
 export "DPI-C" function sim_exit;
 
 function void drive(int array [6]);
-  clk <= (array[0] & 32'h1);
+  clk       <= (array[0]        & 32'h1);
+  clk10x    <= ((array[0] >> 1) & 32'h1);
 `ifdef USE_CPP_RANDOM_CLOCK
-  clk10x <= ((array[0] >> 1) & 32'h1);
   cpp_quads_clk <= ((array[0] >> 3) & 32'h1);
   if (CPP_CDR_ACTIVE) tx_sample_plan <= array[2];
   if (CPP_RX_DELAY_ACTIVE) begin
@@ -765,6 +754,7 @@ integer debug5;
 integer debug6;
 integer debug7;
 integer debug8;
+integer debug9;
 
 function void drive_debug2(int signal1, int signal2, int signal3, int signal4);
     debug5 <= signal1;
@@ -773,8 +763,12 @@ function void drive_debug2(int signal1, int signal2, int signal3, int signal4);
     debug8 <= signal4;
 endfunction
 
+function void drive_debug3(int signal1);
+    debug9 <= signal1;
+endfunction
+
 function void sim_exit(int code);
-    if (code != 0) $error("%t Test Ended due to DV Error with code:%d!\n",$time, code);
+    $error("%t Test Ended due to DV Error with code:%d!\n",$time, code);
     exit_code = code;
     dv_terminate = 1'b1;
 endfunction
@@ -786,11 +780,7 @@ always @(posedge dv_terminate or posedge timeout_terminate) begin
     trick_box_eos();
     i2c_shadow_eos();
     checker_eos();
-`ifdef USE_CPP_RANDOM_CLOCK
-    if (exit_code != 0 || timeout_terminate) begin
-`else
     if (exit_code) begin
-`endif
       $display("\n** TEST FAILED **\n");
     end else begin
       $display("\n** TEST PASSED **\n");

@@ -19,6 +19,8 @@ extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
 extern uint32_t OE[QUAD_COUNT];
 
+unsigned int _test_fail = 0UL;
+
 // tbench functions
 #if 1
 extern "C" int sim_exit(int code);
@@ -30,6 +32,7 @@ static int sim_exit(int code) {
 extern "C" int check_tx(int tx);
 extern "C" int drive_debug1(int sig1, int sig2, int sig3, int sig4);
 extern "C" int drive_debug2(int sig1, int sig2, int sig3, int sig4);
+extern "C" int drive_debug3(int sig1);
 extern "C" int drive_quads_debug(int quads_o, int quads_oen);
 
 unsigned int _debug1 = 0UL;
@@ -210,6 +213,15 @@ void ComputeTxData() {
 }
 
 extern "C" void shadow_model_eos() {
+  if(_test_fail == 1) {
+    sim_exit(1);
+  } else {
+    if (check_lvds_counter < 1000) {
+      printf("Shadow Model Error: lvds was not checked enough\n");
+      sim_exit(1);
+      TestFailed;
+    }
+  }
   printf("\nShadow Model LVDS Check Counter: %ld\n", check_lvds_counter);
   printf("Shadow Model Mode 0 Quads Check Counter: %ld\n", check_quads_counter[0]);
   printf("Shadow Model Mode 1 Quads Check Counter: %ld\n", check_quads_counter[1]);
@@ -234,6 +246,17 @@ static uint32_t _quadsDataOut_p1 = 0x0UL;
 static uint32_t _quadsDataOut_p2 = 0x0UL;
 static uint32_t _quadsDataOut_p3 = 0x0UL;
 static uint32_t _quadsDataOut_p4 = 0x0UL;
+
+static uint32_t reverse_bits(uint32_t value, uint32_t nbits) {
+    uint32_t result = 0;
+
+    for (uint32_t i = 0; i < nbits; ++i) {
+        result <<= 1;
+        result |= (value >> i) & 1U;
+    }
+
+    return result;
+}
 
 void senseQuads(const int signals) {
   static bool first_time = true;
@@ -329,6 +352,8 @@ void senseQuads(const int signals) {
       }
     }
   }
+
+  drive_debug3(reverse_bits(quadsDataIn, 32));
 }
 
 void driveQuads() {
@@ -464,9 +489,21 @@ void driveQuads() {
 }
 
 void check_quads(uint32_t quads) {
+  uint32_t _quadsDataOut_check = 0;
+  uint32_t _quadsDataOutEn_check = 0;
+
   for (int i = 0; i < 32; i++) {
     if (Mode[i/4] == 3) {
-      if (_quadsDataOutEn_p4 & (1U << i)) {
+
+#if !defined(SDF_MAX) && (defined(SDF_MIN) || defined(POST_LAYOUT))
+  _quadsDataOut_check = _quadsDataOut_p3;
+  _quadsDataOutEn_check = _quadsDataOutEn_p3;
+#else
+  _quadsDataOut_check = _quadsDataOut_p4;
+  _quadsDataOutEn_check = _quadsDataOutEn_p4;
+#endif
+
+      if (_quadsDataOutEn_check & (1U << i)) {
 #ifdef POST_LAYOUT
         if ((i%4) == 2) {
           if (spiDesSdoIsHighZ[i/4]) {
@@ -474,20 +511,29 @@ void check_quads(uint32_t quads) {
           }
         }
 #endif
-        if ((_quadsDataOut_p4 & (1U << i)) != (quads & (1U << i))) {
-          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_p4 & (1U << i)) >> i), ((quads & (1U << i)) >> i));
+        if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
+          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
           TestFailed;
-          sim_exit(1);
+          _test_fail = 1;
         } else {
           check_quads_counter[Mode[i/4]]++;
         }
       }
     } else {
-      if (_quadsDataOutEn_p3 & (1U << i)) {
-        if ((_quadsDataOut_p3 & (1U << i)) != (quads & (1U << i))) {
-          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_p3 & (1U << i)) >> i), ((quads & (1U << i)) >> i));
+
+#if !defined(SDF_MAX) && (defined(SDF_MIN) || defined(POST_LAYOUT))
+  _quadsDataOut_check = _quadsDataOut_p2;
+  _quadsDataOutEn_check = _quadsDataOutEn_p2;
+#else
+  _quadsDataOut_check = _quadsDataOut_p3;
+  _quadsDataOutEn_check = _quadsDataOutEn_p3;
+#endif
+
+      if (_quadsDataOutEn_check & (1U << i)) {
+        if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
+          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
           TestFailed;
-          sim_exit(2);
+          _test_fail = 1;
         } else {
           check_quads_counter[Mode[i/4]]++;
         }
@@ -511,7 +557,7 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
     __lock_p7 = _lock_p7;
     __lock_p3 = _lock_p3;
 #ifdef POST_LAYOUT
-#ifdef SDF_max
+#if defined(SDF_MAX) || defined(SDF_max)
     if (counter_edge_400M % 4 == 2UL) {
 #else
     if (counter_edge_400M % 4 == 3UL) {
@@ -701,7 +747,7 @@ extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
   } else  {
     printf("Shadow Model Error: lvds pos mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
     TestFailed;
-    sim_exit(3);
+    _test_fail = 1;
   }
 
   ++tx_bit_pos;
@@ -716,7 +762,7 @@ extern "C" void shadow_model_fast_neg_tx_interface(const int signals) {
   } else  {
     printf("Shadow Model Error: lvds neg mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
     TestFailed;
-    sim_exit(4);
+    _test_fail = 1;
   }
 
   if (++tx_bit_pos == 20) {

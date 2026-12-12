@@ -18,23 +18,12 @@ extern uint32_t SPI_clkInv[QUAD_COUNT];
 extern uint32_t Mode[QUAD_COUNT];
 extern uint32_t OE[QUAD_COUNT];
 
-extern bool g_locked{false};
+bool g_locked{false};
+
+unsigned int _test_fail_checker = 0UL;
 
 // tbench functions
 extern "C" int sim_exit(int code);
-
-#ifdef USE_CPP_RANDOM_CLOCK
-static bool checker_failed{};
-static bool checked_tx_word{};
-#endif
-
-static void report_checker_failure(int code) {
-#ifdef USE_CPP_RANDOM_CLOCK
-  checker_failed = true;
-#else
-  sim_exit(code);
-#endif
-}
 
 int32_t bit_pos_tx{};
 uint32_t rec_data_tx[4]{};
@@ -57,6 +46,10 @@ uint32_t seed_match_counter_0{};
 uint32_t seed_match_counter_1{};
 uint32_t seed_match_counter_2{};
 uint32_t seed_match_counter_3{};
+
+#ifdef USE_CPP_RANDOM_CLOCK
+static bool checked_tx_word{};
+#endif
 
 void SyncCounterTx(uint32_t l);
 void WordAlignDetectTx(uint32_t l);
@@ -121,7 +114,7 @@ void CheckTx() {
               if (_temp_data_matched_0[i][0] == false) {
                 printf("Checker Error: SEED is not found on line 0 of quad:%d!\n", i);
                 TestFailed;
-                report_checker_failure(1);
+                _test_fail_checker = 1;
               } else {
                 _temp_data_matched_0[i][0] = false;
                 seed_match_counter_0++;
@@ -137,7 +130,7 @@ void CheckTx() {
               if (_temp_data_matched_0[i][1] == false) {
                 printf("Checker Error: SEED is not found on line 1 of quad:%d!\n", i);
                 TestFailed;
-                report_checker_failure(2);
+                _test_fail_checker = 1;
               } else {
                 _temp_data_matched_0[i][1] = false;
                 seed_match_counter_0++;
@@ -155,7 +148,7 @@ void CheckTx() {
               if (_temp_data_matched_0[i][2] == false) {
                 printf("Checker Error: SEED is not found on line 2 of quad:%d!\n", i);
                 TestFailed;
-                report_checker_failure(3);
+                _test_fail_checker = 1;
               } else {
                 _temp_data_matched_0[i][2] = false;
                 seed_match_counter_0++;
@@ -171,7 +164,7 @@ void CheckTx() {
               if (_temp_data_matched_0[i][3] == false) {
                 printf("Checker Error: SEED is not found on line 3 of quad:%d!\n", i);
                 TestFailed;
-                report_checker_failure(4);
+                _test_fail_checker = 1;
               } else {
                 _temp_data_matched_0[i][3] = false;
                 seed_match_counter_0++;
@@ -189,7 +182,7 @@ void CheckTx() {
           _counter_1[i][0] = 0;
           if (_temp_data_matched_1[i][0] == false) {
             TestFailed;
-            report_checker_failure(5);
+            _test_fail_checker = 1;
           } else {
             _temp_data_matched_1[i][0] = false;
             seed_match_counter_1++;
@@ -204,7 +197,7 @@ void CheckTx() {
           _counter_1[i][1] = 0;
           if (_temp_data_matched_1[i][1] == false) {
             TestFailed;
-            report_checker_failure(6);
+            _test_fail_checker = 1;
           } else {
             _temp_data_matched_1[i][1] = false;
             seed_match_counter_1++;
@@ -226,7 +219,7 @@ void CheckTx() {
           _counter_2[i] = 0;
           if (_temp_data_matched_2[i] == false) {
             TestFailed;
-            report_checker_failure(7);
+            _test_fail_checker = 1;
           } else {
             _temp_data_matched_2[i] = false;
             seed_match_counter_2++;
@@ -303,13 +296,13 @@ void CheckTx() {
             if (_counter[i] == 64UL) {
               printf("Checker Error: SEED is not found on SPI quad:%d!\n", i);
               TestFailed;
-              report_checker_failure(8);
+              _test_fail_checker = 1;
             }
           } else {
             if (_counter[i] == 32UL) {
               printf("Checker Error: SEED is not found on SPI quad:%d!\n", i);
               TestFailed;
-              report_checker_failure(9);
+              _test_fail_checker = 1;
             }
           }
         }
@@ -358,12 +351,12 @@ extern "C" void checker_eos() {
 #ifdef USE_CPP_RANDOM_CLOCK
   if (!checked_tx_word) {
     printf("Checker Error: no TX word was decoded with word and counter lock.\n");
-    checker_failed = true;
-  }
-  if (checker_failed) {
-    sim_exit(1);
+    _test_fail_checker = 1;
   }
 #endif
+  if(_test_fail_checker == 1) {
+    sim_exit(1);
+  }
   printf("Seed-Match Counter M0: %d\n", seed_match_counter_0);
   printf("Seed-Match Counter M1: %d\n", seed_match_counter_1);
   printf("Seed-Match Counter M2: %d\n", seed_match_counter_2);
@@ -383,7 +376,7 @@ extern "C" void checker_pos_interface(const int signals) {
       wordAlignDataOut_tx[l][1] = wordAlignDataOut_tx[l][0];
       wordAlignDataOut_tx[l][0] = rec_data_tx[l];
       rec_data_tx[l] = 0;
-      bit_pos_tx = 0;
+    bit_pos_tx = 0;
 
       SyncCounterTx(l);
       WordAlignDetectTx(l);
@@ -391,11 +384,12 @@ extern "C" void checker_pos_interface(const int signals) {
     }
 
     g_locked = waLock_tx[0] && csLock_tx[0];
-
+    if (g_locked) {
 #ifdef USE_CPP_RANDOM_CLOCK
-    if (g_locked) checked_tx_word = true;
+      checked_tx_word = true;
 #endif
-    if (g_locked) CheckTx();
+      CheckTx();
+    }
   }
 }
 
@@ -405,7 +399,7 @@ extern "C" void checker_neg_interface(const int signals) {
 
   for (int l = 0; l < 1; l++) {
     rec_data_tx[l] |= (stream_line[l]? (1UL << (19 - bit_pos_tx)) : 0UL);
-  }
+}
 
   bit_pos_tx++;
 }
