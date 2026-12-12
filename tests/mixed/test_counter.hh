@@ -20,7 +20,9 @@ class TestCounter : public TestTemplate {
       int clk10x{};
       int true_clk10x{};
       int rx{};
+#ifdef USE_CPP_RANDOM_CLOCK
       int quads_clk{};
+#endif
     };
 
   private:
