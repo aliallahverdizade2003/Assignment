@@ -488,71 +488,53 @@ void driveQuads() {
     _quadsDataOutEn_p1 = quadsDataOutEn;
 }
 
-void check_quads(uint32_t quads) {
-  uint32_t _quadsDataOut_check = 0;
-  uint32_t _quadsDataOutEn_check = 0;
+struct QuadOutput {
+    uint32_t data;
+    uint32_t enable;
+};
 
-  for (int i = 0; i < 32; i++) {
-    if (Mode[i/4] == 3) {
+static QuadOutput expected_gpio{};
+static QuadOutput expected_spi{};
 
-#if defined(SDF_MAX)
-  _quadsDataOut_check = _quadsDataOut_p4;
-  _quadsDataOutEn_check = _quadsDataOutEn_p4;
-#elif defined(SDF_MIN) || defined(POST_LAYOUT)
-  _quadsDataOut_check = _quadsDataOut_p3;
-  _quadsDataOutEn_check = _quadsDataOutEn_p3;
-#else
-  // The RTL posedge callback reads quads_o_reged before its NBA update.
-  _quadsDataOut_check = _quadsDataOut_p4;
-  _quadsDataOutEn_check = _quadsDataOutEn_p4;
-#endif
-
-      if (_quadsDataOutEn_check & (1U << i)) {
-#ifdef POST_LAYOUT
-        if ((i%4) == 2) {
-          if (spiDesSdoIsHighZ[i/4]) {
+extern "C" void shadow_model_400M_check_output(const int signals_o) {
+    const uint32_t quads = static_cast<uint32_t>(signals_o);
+    for (int i = 0; i < 4 * QUAD_COUNT; ++i) {
+        const uint32_t mode = Mode[i / 4];
+        const QuadOutput& expected = mode == 3 ? expected_spi : expected_gpio;
+        const uint32_t bit = 1U << i;
+        if (!(expected.enable & bit)) {
             continue;
-          }
         }
-#endif
-        if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
-          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
-          printf("_quadsDataOut_check = %x and quads = %x\n",_quadsDataOut_check,quads);
-          TestFailed;
-          _test_fail = 1;
-        } else {
-          check_quads_counter[Mode[i/4]]++;
-        }
-      }
-    } else {
 
-#if defined(SDF_MAX)
-  _quadsDataOut_check = _quadsDataOut_p3;
-  _quadsDataOutEn_check = _quadsDataOutEn_p3;
-#elif defined(SDF_MIN) || defined(POST_LAYOUT)
-  _quadsDataOut_check = _quadsDataOut_p2;
-  _quadsDataOutEn_check = _quadsDataOutEn_p2;
-#else
-  _quadsDataOut_check = _quadsDataOut_p3;
-  _quadsDataOutEn_check = _quadsDataOutEn_p3;
-#endif
-
-      if (_quadsDataOutEn_check & (1U << i)) {
-        if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
-          printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
-          printf("_quadsDataOut_check = %x and quads = %x\n",_quadsDataOut_check,quads);
-          TestFailed;
-          _test_fail = 1;
+        if ((expected.data ^ quads) & bit) {
+            printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n",
+                   i, (expected.data & bit) >> i, (quads & bit) >> i);
+            printf("_quadsDataOut_check = %x and quads = %x\n", expected.data, quads);
+            TestFailed;
+            _test_fail = 1;
         } else {
-          check_quads_counter[Mode[i/4]]++;
+            check_quads_counter[mode]++;
         }
-      }
     }
-  }
 }
 
-extern "C" void shadow_model_400M_interface(const int signals_o, const int signals_i) {
-    check_quads(signals_o);
+extern "C" void shadow_model_400M_interface(const int signals_i) {
+    // Hold the expectation for the falling-edge check before advancing the model.
+#if defined(SDF_MAX) || (!defined(SDF_MIN) && !defined(POST_LAYOUT))
+    expected_gpio = {_quadsDataOut_p3, _quadsDataOutEn_p3};
+    expected_spi = {_quadsDataOut_p4, _quadsDataOutEn_p4};
+#else
+    expected_gpio = {_quadsDataOut_p2, _quadsDataOutEn_p2};
+    expected_spi = {_quadsDataOut_p3, _quadsDataOutEn_p3};
+#endif
+
+#ifdef POST_LAYOUT
+    for (int quad = 0; quad < QUAD_COUNT; ++quad) {
+        if (spiDesSdoIsHighZ[quad]) {
+            expected_spi.enable &= ~(0x4U << (4 * quad));
+        }
+    }
+#endif
 
     if (++counter_edge_400M == 16UL) {
         counter_edge_400M = 0UL;

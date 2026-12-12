@@ -577,7 +577,10 @@ import "DPI-C" context function void shadow_model_fast_pos_rx_interface(input in
 import "DPI-C" context function void shadow_model_fast_neg_rx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_pos_tx_interface(input int signals);
 import "DPI-C" context function void shadow_model_fast_neg_tx_interface(input int signals);
-import "DPI-C" context function void shadow_model_400M_interface(input int signals_o, input int signals_i);
+`ifndef USE_CPP_RANDOM_CLOCK
+import "DPI-C" context function void shadow_model_400M_interface(input int signals_i);
+import "DPI-C" function void shadow_model_400M_check_output(input int signals_o);
+`endif
 import "DPI-C" context function void checker_pos_interface(input int signals);
 import "DPI-C" context function void checker_neg_interface(input int signals);
 import "DPI-C" function void checker_400M_interface();
@@ -642,12 +645,17 @@ end
 
 always @(posedge clk_400M_locked) begin
 `ifndef USE_CPP_RANDOM_CLOCK
-  shadow_model_400M_interface(mixed_top_inst.quads_o_reged, quads);
+  shadow_model_400M_interface(quads);
 `endif
   checker_400M_interface();
 end
 
 `ifndef USE_CPP_RANDOM_CLOCK
+// Sample the registered DUT outputs after the rising-edge updates have settled.
+always @(negedge clk_400M_locked) begin
+  shadow_model_400M_check_output(mixed_top_inst.quads_o_reged);
+end
+
 wire clkFastShadowRx = cdr_fstclk_source;
 
 always @(posedge clkFastShadowRx) begin
