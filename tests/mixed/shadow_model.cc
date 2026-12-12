@@ -1,3 +1,4 @@
+#include <deque>
 #include <iostream>
 #include <svdpi.h>
 
@@ -29,7 +30,6 @@ static int sim_exit(int code) {
   return 0;
 }
 #endif
-extern "C" int check_tx(int tx);
 extern "C" int drive_debug1(int sig1, int sig2, int sig3, int sig4);
 extern "C" int drive_debug2(int sig1, int sig2, int sig3, int sig4);
 extern "C" int drive_debug3(int sig1);
@@ -67,7 +67,6 @@ bool _lock_p15 = false;
 bool __lock_p15 = false;
 bool ___lock_p15 = false;
 int32_t bit_pos{};
-int32_t tx_bit_pos{};
 uint32_t rec_data[4]{};
 uint32_t data_arr[4][21]{};
 uint32_t wordAlignDataOut[4][2]{};
@@ -76,8 +75,14 @@ bool waLock[4]{};
 uint32_t selectedData[4]{};
 uint32_t alignCount_array[4][21]{};
 uint32_t array_index{};
-uint32_t txDataBuffered{};
 uint32_t txData[4]{};
+static constexpr unsigned tx_word_bits = 20;
+static constexpr uint32_t tx_start_bit = 1U << (tx_word_bits - 1);
+static std::deque<uint32_t> expected_tx_words;
+static std::deque<uint32_t> received_tx_words;
+static unsigned tx_sample_count{};
+static uint32_t tx_sample_word{};
+static bool tx_started{};
 uint32_t dataOut[4]{};
 uint32_t dataOut_i[4]{};
 uint32_t refBitArray[4]{};
@@ -151,6 +156,25 @@ static uint32_t spi_des_sck_counter[QUAD_COUNT]{0, 0, 0, 0, 0, 0, 0, 0};
 static uint32_t spi_des_state[QUAD_COUNT]{0, 0, 0, 0, 0, 0, 0, 0};
 static uint32_t spi_des_sdo_x[8]{0, 0, 0, 0, 0, 0, 0, 0};
 
+static void compare_tx_words() {
+  if (expected_tx_words.empty() || received_tx_words.empty()) {
+    return;
+  }
+
+  const uint32_t expected = expected_tx_words.front();
+  const uint32_t received = received_tx_words.front();
+  expected_tx_words.pop_front();
+  received_tx_words.pop_front();
+  if (expected == received) {
+    check_lvds_counter += tx_word_bits;
+  } else {
+    printf("Shadow Model Error: lvds word mismatch! expected:%05x received:%05x differing bits:%05x!\n",
+           expected, received, expected ^ received);
+    TestFailed;
+    _test_fail = 1;
+  }
+}
+
 void ComputeTxData() {
   static bool first_time = true;
   static uint8_t local_counter = 0;
@@ -189,6 +213,11 @@ void ComputeTxData() {
   first_dataOut_neg |= (((rev_first_permute_neg & 0x1fe00U) >> 9) << 11);
   first_dataOut_neg |= (1UL << 19);
   txData[0] = first_rateAdapterdataIn_r2;
+  // The encoder pipeline emits idle zeros before it produces framed words.
+  if (txData[0] & tx_start_bit) {
+    expected_tx_words.push_back(txData[0]);
+    compare_tx_words();
+  }
   first_rateAdapterdataIn_r2 = first_rateAdapterdataIn_r1;
   first_rateAdapterdataIn_r1 = first_rateAdapterdataIn;
   bool same_sign = ((first_newWordDisp >= 0) && (first_dispAcc >= 0)) || ((first_newWordDisp < 0) && (first_dispAcc < 0));
@@ -724,42 +753,31 @@ extern "C" void shadow_model_fast_neg_rx_interface(const int signals) {
   bit_pos++;
 }
 
-extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
-  static bool first_time = true;
-  if (first_time) {
-    first_time = false;
-    txDataBuffered = txData[0];
-  }
-#if 0
-  check_tx((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos));
-#endif
-  if ((signals & 1UL) == ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos))) {
-    check_lvds_counter++;
-  } else  {
-    printf("Shadow Model Error: lvds pos mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
-    TestFailed;
-    _test_fail = 1;
+static void sample_tx_bit(const int signals) {
+  const uint32_t bit = signals & 1U;
+  if (!tx_started) {
+    // The first active word begins with a 1 on either DDR sampling edge.
+    if (bit == 0) {
+      return;
+    }
+    tx_started = true;
   }
 
-  ++tx_bit_pos;
+  tx_sample_word = (tx_sample_word << 1) | bit;
+  if (++tx_sample_count == tx_word_bits) {
+    received_tx_words.push_back(tx_sample_word);
+    tx_sample_word = 0;
+    tx_sample_count = 0;
+    compare_tx_words();
+  }
+}
+
+extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
+  sample_tx_bit(signals);
 }
 
 extern "C" void shadow_model_fast_neg_tx_interface(const int signals) {
-#if 0
-  check_tx((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos));
-#endif
-  if ((signals & 1UL) == ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos))) {
-    check_lvds_counter++;
-  } else  {
-    printf("Shadow Model Error: lvds neg mismatch! expected:%x received:%x!\n", ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos)), (signals & 1UL));
-    TestFailed;
-    _test_fail = 1;
-  }
-
-  if (++tx_bit_pos == 20) {
-    tx_bit_pos = 0;
-    txDataBuffered = txData[0];
-  }
+  sample_tx_bit(signals);
 }
 
 void SyncCounter(uint32_t l) {
