@@ -6,7 +6,7 @@
 //#undef DEBUG
 
 // tbench functions
-extern "C" void sim_exit(int code);
+extern "C" int sim_exit(int code);
 
 I2cShadowModel::I2cShadowModel() {}
 

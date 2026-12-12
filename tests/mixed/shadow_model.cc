@@ -1,5 +1,3 @@
-#ifndef USE_CPP_RANDOM_CLOCK
-
 #include <iostream>
 #include <svdpi.h>
 
@@ -24,12 +22,18 @@ extern uint32_t OE[QUAD_COUNT];
 unsigned int _test_fail = 0UL;
 
 // tbench functions
-extern "C" void sim_exit(int code);
-extern "C" void check_tx(int tx);
-extern "C" void drive_debug1(int sig1, int sig2, int sig3, int sig4);
-extern "C" void drive_debug2(int sig1, int sig2, int sig3, int sig4);
-extern "C" void drive_debug3(int sig1);
-extern "C" void drive_quads_debug(int quads_o, int quads_oen);
+#if 1
+extern "C" int sim_exit(int code);
+#else
+static int sim_exit(int code) {
+  return 0;
+}
+#endif
+extern "C" int check_tx(int tx);
+extern "C" int drive_debug1(int sig1, int sig2, int sig3, int sig4);
+extern "C" int drive_debug2(int sig1, int sig2, int sig3, int sig4);
+extern "C" int drive_debug3(int sig1);
+extern "C" int drive_quads_debug(int quads_o, int quads_oen);
 
 unsigned int _debug1 = 0UL;
 unsigned int _debug2 = 0UL;
@@ -49,9 +53,11 @@ bool _lock_p5 = false;
 bool _lock_p6 = false;
 bool _lock_p7 = false;
 bool __lock_p7 = false;
+bool ___lock_p7 = false;
 bool _lock_p8 = false;
 bool _lock_p9 = false;
 bool __lock_p9 = false;
+bool ___lock_p9 = false;
 bool _lock_p10 = false;
 bool _lock_p11 = false;
 bool _lock_p12 = false;
@@ -59,6 +65,7 @@ bool _lock_p13 = false;
 bool _lock_p14 = false;
 bool _lock_p15 = false;
 bool __lock_p15 = false;
+bool ___lock_p15 = false;
 int32_t bit_pos{};
 int32_t tx_bit_pos{};
 uint32_t rec_data[4]{};
@@ -89,7 +96,9 @@ uint32_t quadsDataOut_p4{0};
 uint32_t quadsDataOut_p5{0};
 uint32_t quadsDataOut_p6{0};
 uint32_t quadsDataOut_p7{0};
+uint32_t quadsDataOut_p7_{0};
 uint32_t quadsDataOut_16x{0};
+uint32_t quadsDataOut_16x_{0};
 uint32_t spiDesRawDataBit[8]{0, 0, 0, 0, 0, 0, 0, 0};
 uint32_t spiDesSdoIsHighZ[8]{0, 0, 0, 0, 0, 0, 0, 0};
 uint32_t spiDesRawDataBit_p1[8]{0, 0, 0, 0, 0, 0, 0, 0};
@@ -363,14 +372,14 @@ void driveQuads() {
             }
             if ((counter_edge_400M_out_phase % 16) == Output_phase[k]) {
                 _quadsDataOut &= ~(0xfUL << (k * 4));
-                _quadsDataOut |= (quadsDataOut_16x & (0xfUL << (k * 4)));
+                _quadsDataOut |= (quadsDataOut_16x_ & (0xfUL << (k * 4)));
             }
         } else if (Mode[k] == 1) {
             quadsDataOutEn &= ~(0xfUL << (k * 4));
             quadsDataOutEn |= (0xcUL << (k * 4));
             if ((counter_edge_400M_out_phase % 8) == Output_phase[k]) {
                 _quadsDataOut &= ~(0xcUL << (k * 4));
-                _quadsDataOut |= (((quadsDataOut_p6 & (0x3UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
+                _quadsDataOut |= (((quadsDataOut_p7_ & (0x3UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
             }
         } else if (Mode[k] == 2) {
             quadsDataOutEn &= ~(0xfUL << (k * 4));
@@ -378,10 +387,10 @@ void driveQuads() {
             if ((counter_edge_400M_out_phase % 4) == Output_phase[k]) {
                 if ((counter_edge_400M_out_phase % 8) < 4) {
                     _quadsDataOut &= ~(0x4UL << (k * 4));
-                    _quadsDataOut |= (((quadsDataOut_p6 & (0x2UL << (k * 2))) >> (k * 2 + 1)) << (k * 4 + 2));
+                    _quadsDataOut |= (((quadsDataOut_p7_ & (0x2UL << (k * 2))) >> (k * 2 + 1)) << (k * 4 + 2));
                 } else {
                     _quadsDataOut &= ~(0x4UL << (k * 4));
-                    _quadsDataOut |= (((quadsDataOut_p6 & (0x1UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
+                    _quadsDataOut |= (((quadsDataOut_p7_ & (0x1UL << (k * 2))) >> (k * 2)) << (k * 4 + 2));
                 }
             }
         } else {
@@ -462,9 +471,9 @@ void driveQuads() {
             }
             spiDesRawDataBit_p1[k] = spiDesRawDataBit[k];
             if ((counter_edge_400M_out_phase % 8) == 0) {
-              spiDesRawDataBit[k] = ((quadsDataOut_p6 & (0x1UL << (2 * k + 1))) >> (2 * k + 1));
+              spiDesRawDataBit[k] = ((quadsDataOut_p7_ & (0x1UL << (2 * k + 1))) >> (2 * k + 1));
             } else if ((counter_edge_400M_out_phase % 8) == 4) {
-              spiDesRawDataBit[k] = ((quadsDataOut_p6 & (0x1UL << (2 * k))) >> (2 * k));
+              spiDesRawDataBit[k] = ((quadsDataOut_p7_ & (0x1UL << (2 * k))) >> (2 * k));
             }
         }
     }
@@ -489,12 +498,13 @@ void check_quads(uint32_t quads) {
 #if defined(SDF_MAX)
   _quadsDataOut_check = _quadsDataOut_p4;
   _quadsDataOutEn_check = _quadsDataOutEn_p4;
-#elif defined(SDF_MIN)
+#elif defined(SDF_MIN) || defined(POST_LAYOUT)
   _quadsDataOut_check = _quadsDataOut_p3;
   _quadsDataOutEn_check = _quadsDataOutEn_p3;
 #else
-  _quadsDataOut_check = _quadsDataOut_p3;
-  _quadsDataOutEn_check = _quadsDataOutEn_p3;
+  // The RTL posedge callback reads quads_o_reged before its NBA update.
+  _quadsDataOut_check = _quadsDataOut_p4;
+  _quadsDataOutEn_check = _quadsDataOutEn_p4;
 #endif
 
       if (_quadsDataOutEn_check & (1U << i)) {
@@ -507,6 +517,7 @@ void check_quads(uint32_t quads) {
 #endif
         if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
           printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
+          printf("_quadsDataOut_check = %x and quads = %x\n",_quadsDataOut_check,quads);
           TestFailed;
           _test_fail = 1;
         } else {
@@ -518,17 +529,18 @@ void check_quads(uint32_t quads) {
 #if defined(SDF_MAX)
   _quadsDataOut_check = _quadsDataOut_p3;
   _quadsDataOutEn_check = _quadsDataOutEn_p3;
-#elif defined(SDF_MIN)
+#elif defined(SDF_MIN) || defined(POST_LAYOUT)
   _quadsDataOut_check = _quadsDataOut_p2;
   _quadsDataOutEn_check = _quadsDataOutEn_p2;
 #else
-  _quadsDataOut_check = _quadsDataOut_p2;
-  _quadsDataOutEn_check = _quadsDataOutEn_p2;
+  _quadsDataOut_check = _quadsDataOut_p3;
+  _quadsDataOutEn_check = _quadsDataOutEn_p3;
 #endif
 
       if (_quadsDataOutEn_check & (1U << i)) {
         if ((_quadsDataOut_check & (1U << i)) != (quads & (1U << i))) {
           printf("Shadow Model Error: quad bit number %d mismatch! expected:%x received:%x!\n", i, ((_quadsDataOut_check & (1U << i)) >> i), ((quads & (1U << i)) >> i));
+          printf("_quadsDataOut_check = %x and quads = %x\n",_quadsDataOut_check,quads);
           TestFailed;
           _test_fail = 1;
         } else {
@@ -546,8 +558,11 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
         counter_edge_400M = 0UL;
     }
 
+    ___lock_p15 = __lock_p15;
     __lock_p15 = _lock_p15;
+    ___lock_p9 = __lock_p9;
     __lock_p9 = _lock_p9;
+    ___lock_p7 = __lock_p7;
     __lock_p7 = _lock_p7;
     __lock_p3 = _lock_p3;
 #ifdef POST_LAYOUT
@@ -557,7 +572,7 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
     if (counter_edge_400M % 4 == 3UL) {
 #endif
 #else
-    if (counter_edge_400M % 4 == 0UL) {
+    if (counter_edge_400M % 4 == 3UL) {
 #endif
       _lock_p15 = _lock_p14;
       _lock_p14 = _lock_p13;
@@ -579,7 +594,7 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
       }
     }
 
-    if (__lock_p9) {
+    if (___lock_p9) {
       static bool _times[QUAD_COUNT];
       static bool first_time = true;
 
@@ -597,7 +612,7 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
         //} else {
           ComputeTxData();
 
-#if 1
+#if 0
           _debug1 = quadsDataIn_p2;
           _debug2 = txData[0];
           _debug4 = quadsDataIn_16x;
@@ -628,18 +643,20 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
     }
 
     if (__lock_p3) {
+      quadsDataOut_p7_ = quadsDataOut_p7;
+      quadsDataOut_16x_ = quadsDataOut_16x;
       if (counter_edge_400M_out_temp % 8 == 0UL) {
         static bool _times = true;
         static uint32_t temp = 0U;
         if (_times) {
           _times = false;
-          temp = quadsDataOut_p5;
+          temp = quadsDataOut_p6;
         } else {
           _times = true;
           quadsDataOut_16x = 0U;
           for (int i = 0; i < 8; i++) {
             quadsDataOut_16x |= (((temp & (0x3U << (2 * i))) >> (2 * i)) << (4 * i + 2));
-            quadsDataOut_16x |= (((quadsDataOut_p5 & (0x3U << (2 * i))) >> (2 * i)) << (4 * i));
+            quadsDataOut_16x |= (((quadsDataOut_p6 & (0x3U << (2 * i))) >> (2 * i)) << (4 * i));
           }
         }
         quadsDataOut_p7 = quadsDataOut_p6;
@@ -657,14 +674,14 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
     }
 
 #if 0
-    drive_debug2(counter_edge_400M_out_phase, quadsDataOut_p6, quadsDataOut, dataOut[0]);
+    drive_debug2(counter_edge_400M_out_phase, quadsDataOut_p7_, quadsDataOut, dataOut[0]);
 #endif
 
-    if (__lock_p15) {
+    if (___lock_p15) {
       driveQuads();
     }
 
-    if (__lock_p7) {
+    if (___lock_p7) {
       if (++counter_edge_400M_out_phase == 16UL) {
         counter_edge_400M_out_phase = 0UL;
       }
@@ -685,7 +702,7 @@ extern "C" void shadow_model_400M_interface(const int signals_o, const int signa
     drive_debug2(_debug5, _debug6, _debug7, _debug8);
 #endif
 
-    if (__lock_p7) {
+    if (___lock_p7) {
       if (++counter_edge_400M_in_phase == 16UL) {
         counter_edge_400M_in_phase = 0UL;
       }
@@ -731,7 +748,7 @@ extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
     first_time = false;
     txDataBuffered = txData[0];
   }
-#if 1
+#if 0
   check_tx((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos));
 #endif
   if ((signals & 1UL) == ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos))) {
@@ -746,7 +763,7 @@ extern "C" void shadow_model_fast_pos_tx_interface(const int signals) {
 }
 
 extern "C" void shadow_model_fast_neg_tx_interface(const int signals) {
-#if 1
+#if 0
   check_tx((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos));
 #endif
   if ((signals & 1UL) == ((txDataBuffered & (1UL << (19 - tx_bit_pos))) >> (19 - tx_bit_pos))) {
@@ -2015,4 +2032,3 @@ uint8_t ref_bit(uint8_t cnt) {
   return res;
 }
 
-#endif // USE_CPP_RANDOM_CLOCK

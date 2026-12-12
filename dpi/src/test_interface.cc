@@ -6,8 +6,8 @@
 #include <svdpi.h>
 
 // tbench functions
-extern "C" void sim_exit(int code);
-extern "C" void drive(const int*);
+extern "C" int sim_exit(int code);
+extern "C" void drive(int*);
 
 // Test Holder
 extern void init_tests(int seed);
@@ -67,9 +67,7 @@ extern "C" void trick_box_interface(const svOpenArrayHandle ptr) {
       TestFailed;
       sim_exit(1);
     } else {
-#ifndef USE_CPP_RANDOM_CLOCK
       TestPassed;
-#endif
       sim_exit(0);
     }
   }

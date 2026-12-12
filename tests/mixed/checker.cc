@@ -23,7 +23,7 @@ bool g_locked{false};
 unsigned int _test_fail_checker = 0UL;
 
 // tbench functions
-extern "C" void sim_exit(int code);
+extern "C" int sim_exit(int code);
 
 int32_t bit_pos_tx{};
 uint32_t rec_data_tx[4]{};
@@ -363,16 +363,26 @@ extern "C" void checker_eos() {
   printf("Seed-Match Counter M3: %d\n", seed_match_counter_3);
 }
 
-static void sample_tx_bit(int signals) {
-  rec_data_tx[0] = (rec_data_tx[0] << 1) | (signals & 1U);
-  if (++bit_pos_tx == 20) {
-    wordAlignDataOut_tx[0][1] = wordAlignDataOut_tx[0][0];
-    wordAlignDataOut_tx[0][0] = rec_data_tx[0];
-    rec_data_tx[0] = 0;
+extern "C" void checker_pos_interface(const int signals) {
+  uint8_t stream_line[4];
+  stream_line[0] = (signals & 0x1UL) >> 0;
+
+  for (int l = 0; l < 1; l++) {
+    rec_data_tx[l] |= (stream_line[l]? (1UL << (19 - bit_pos_tx)) : 0UL);
+  }
+
+  if (++bit_pos_tx > 19) {
+    for (uint32_t l = 0; l < 1; l++) {
+      wordAlignDataOut_tx[l][1] = wordAlignDataOut_tx[l][0];
+      wordAlignDataOut_tx[l][0] = rec_data_tx[l];
+      rec_data_tx[l] = 0;
     bit_pos_tx = 0;
-    SyncCounterTx(0);
-    WordAlignDetectTx(0);
-    DeScrambleTx(0);
+
+      SyncCounterTx(l);
+      WordAlignDetectTx(l);
+      DeScrambleTx(l);
+    }
+
     g_locked = waLock_tx[0] && csLock_tx[0];
     if (g_locked) {
 #ifdef USE_CPP_RANDOM_CLOCK
@@ -383,12 +393,15 @@ static void sample_tx_bit(int signals) {
   }
 }
 
-extern "C" void checker_pos_interface(int signals) {
-  sample_tx_bit(signals);
+extern "C" void checker_neg_interface(const int signals) {
+  uint8_t stream_line[4];
+  stream_line[0] = (signals & 0x1UL) >> 0;
+
+  for (int l = 0; l < 1; l++) {
+    rec_data_tx[l] |= (stream_line[l]? (1UL << (19 - bit_pos_tx)) : 0UL);
 }
 
-extern "C" void checker_neg_interface(int signals) {
-  sample_tx_bit(signals);
+  bit_pos_tx++;
 }
 
 void SyncCounterTx(uint32_t l) {

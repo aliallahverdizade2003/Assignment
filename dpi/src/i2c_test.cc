@@ -4,18 +4,21 @@
 
 #include <svdpi.h>
 
+// tbench functions
+extern "C" int sim_exit(int code);
+
 I2cTest* I2cTest::i2c_interface = nullptr;
 
 
 
-extern "C" void i2c_shadow_init() {}
+extern "C" void i2c_shadow_init(const svOpenArrayHandle ptr) {}
 
 extern "C" void i2c_shadow_interface(const svOpenArrayHandle ptr) {
   const int* input_array = static_cast<const int*>(svGetArrayPtr(ptr));
   I2cTest::GetInstanse()->Interface(input_array);
 }
 
-extern "C" void i2c_shadow_eos() {
+extern "C" void i2c_shadow_eos(const svOpenArrayHandle ptr) {
   VLOG(0, "Info: End of Simulation!!\n");
   I2cTest::GetInstanse()->Counter();
 }

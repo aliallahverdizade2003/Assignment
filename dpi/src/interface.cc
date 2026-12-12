@@ -9,7 +9,7 @@
 
 
 // tbench functions
-extern "C" void sim_exit(int code);
+extern "C" int sim_exit(int code);
 
 #define QUAD_COUNT 8
 
